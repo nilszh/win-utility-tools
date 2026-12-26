@@ -29,6 +29,13 @@
 <main id="inhalt" class="breite text" tabindex="-1">
 <h1>Changelog</h1>
 <p>What changed in each version of WUT, newest first. Dates are day-month-year.</p>
+<section class="ausgabe" id="v0.9.1">
+<h2>Version <span class="version">0.9.1</span></h2>
+<p class="datum"><time datetime="2026-12-27">27-12-2026</time></p>
+<ul>
+  <li><strong>Repair WinGet:</strong> If WinGet doesn’t respond, WUT now tries up to three steps and stops as soon as it works: register App Installer again, reset the winget source, and reinstall App Installer from GitHub. WUT asks before the last step, because the download is about 300 MB, and it checks Microsoft’s signature. If WinGet already works, nothing is changed. You can find the repair under “Tools” and next to the error message on the “Programs” page.</li>
+</ul>
+</section>
 <section class="ausgabe" id="v0.9.0">
 <h2>Version <span class="version">0.9.0</span></h2>
 <p class="datum"><time datetime="2026-12-27">27-12-2026</time></p>
