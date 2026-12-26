@@ -88,6 +88,16 @@ NVIDIA App, AMD Software, Roblox, Overwolf und OP.GG lädt WUT direkt beim jewei
 
 Bevor der Installer startet, prüft WUT, ob jede Adresse zum Hersteller gehört und ob die Datei eine gültige digitale Signatur dieser Firma hat. NVIDIA App und AMD Software müssen außerdem zu einer festen Prüfsumme passen. Stimmt etwas nicht, startet WUT nichts und löscht die Datei.
 
+## WinGet reparieren
+
+Meldet die Seite „Programme“, dass WinGet nicht antwortet, klickst du dort oder unter „Werkzeuge“ auf „WinGet reparieren“. WUT prüft zuerst, ob WinGet deine installierten Programme wirklich lesen kann. Klappt das, ändert sich nichts. Sonst versucht WUT bis zu drei Schritte, prüft nach jedem neu und hört auf, sobald WinGet arbeitet:
+
+1. Den App-Installer, in dem WinGet steckt, für dein Konto neu anmelden.
+2. Die Quelle `winget` zurücksetzen und aktualisieren. Andere Quellen, auch deine eigenen, bleiben unberührt.
+3. Den App-Installer neu installieren. Vorher fragt WUT nach und nennt die Größe, etwa 300 MB. Geladen wird die neueste stabile Version von [microsoft/winget-cli](https://github.com/microsoft/winget-cli) bei GitHub, den Download kannst du abbrechen. Installiert wird nur, was zur Prüfsumme von GitHub passt und von Microsoft signiert ist. Danach löscht WUT den Download.
+
+Andere Programme beendet WUT nicht. Am Ende steht da, welcher Schritt geholfen hat, oder der Fehlercode, wenn keiner half. Im Protokoll steht die Ausgabe jedes Schritts. Die Reparatur geht nur für das Konto, das bei Windows angemeldet ist.
+
 ## Icons
 
 Icons installierter Programme liest das Programm vom PC. Die übrigen lädt es beim ersten Start von Google, DuckDuckGo, GitHub oder Microsoft und speichert sie unter `%LOCALAPPDATA%\Win Utility Tools\Icons`, bei der portablen Version in `WUT-Data\Icons`. Im Repository liegen keine fremden Logos.

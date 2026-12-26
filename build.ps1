@@ -21,7 +21,7 @@ using System.Reflection;
 New-VersionFile 'Win Utility Tools' 'Version.cs'
 New-VersionFile 'Win Utility Tools Setup' 'SetupVersion.cs'
 $opt = @('/nologo', '/optimize+', '/warn:4', '/warnaserror+', '/utf8output', '/codepage:65001', "/lib:$fw,$fw\WPF")
-$opt += 'System.Xaml', 'WindowsBase', 'PresentationCore', 'PresentationFramework', 'UIAutomationProvider', 'UIAutomationTypes', 'System.Web.Extensions', 'System.Management', 'System.Drawing', 'System.ServiceProcess' | ForEach-Object { "/r:$_.dll" }
+$opt += 'System.Xaml', 'WindowsBase', 'PresentationCore', 'PresentationFramework', 'UIAutomationProvider', 'UIAutomationTypes', 'System.Web.Extensions', 'System.Management', 'System.Drawing', 'System.ServiceProcess', 'System.IO.Compression' | ForEach-Object { "/r:$_.dll" }
 $opt += '/res:src\Stil.xaml,Stil.xaml', '/res:src\Paket.ps1,Paket.ps1', '/res:src\OhneRechte.cs,OhneRechte.cs'
 $listen = Get-ChildItem daten\*.json | ForEach-Object { "/res:$($_.FullName),$($_.Name)" }
 $quellen = @(Get-ChildItem src\*.cs | ForEach-Object FullName)

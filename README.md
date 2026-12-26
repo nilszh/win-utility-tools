@@ -88,6 +88,16 @@ WUT downloads NVIDIA App, AMD Software, Roblox, Overwolf, and OP.GG directly fro
 
 Before the installer starts, WUT checks that every address belongs to the manufacturer and that the file has a valid digital signature from that company. NVIDIA App and AMD Software also have to match a fixed checksum. If anything is wrong, WUT starts nothing and deletes the file.
 
+## Repairing WinGet
+
+If the “Programs” page says that WinGet is not responding, click “Repair WinGet” there or under “Tools”. WUT first checks whether WinGet can really read your installed programs. If it can, nothing changes. Otherwise WUT tries up to three steps, checks again after each one, and stops as soon as WinGet works:
+
+1. Register App Installer, which contains WinGet, again for your account.
+2. Reset and update the `winget` source. Other sources, including your own, stay as they are.
+3. Reinstall App Installer. WUT asks first and shows the size, about 300 MB. It downloads the latest stable release of [microsoft/winget-cli](https://github.com/microsoft/winget-cli) from GitHub, and you can cancel the download. WUT only installs files that match GitHub's checksum and are signed by Microsoft, and deletes the download afterwards.
+
+WUT doesn't close other programs. At the end it names the step that helped, or the error code if none did. The log contains the output of every step. The repair only works for the account that is signed in to Windows.
+
 ## Icons
 
 The program reads the icons of installed programs from your PC. It downloads the others from Google, DuckDuckGo, GitHub, or Microsoft the first time it starts and saves them in `%LOCALAPPDATA%\Win Utility Tools\Icons`, or in `WUT-Data\Icons` in the portable version. This repository contains no third-party logos.

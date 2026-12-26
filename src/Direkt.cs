@@ -8,6 +8,7 @@ using System.Net;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Threading;
 
 namespace WinUtilityTools
 {
@@ -58,13 +59,13 @@ namespace WinUtilityTools
         static Meldung NichtErreichbar(Quelle q, Exception x) { return new Meldung(q.hersteller + " can't be reached: " + x.Message, q.hersteller + " ist nicht erreichbar: " + x.Message); }
 
         // Folgt Weiterleitungen selbst, damit jede Adresse geprüft ist, bevor WUT sie aufruft.
-        static HttpWebResponse Oeffne(Quelle q)
+        static HttpWebResponse Oeffne(Quelle q, Action<HttpWebRequest> gestellt)
         {
             var u = new Uri(q.url);
             for (int i = 0; i < 6; i++)
             {
                 if (!Erlaubt(q, u)) throw KeineDatei(q, u.Scheme + "://" + u.Authority);
-                var a = GitHub.Anfrage(Umleitung(u).AbsoluteUri); a.AllowAutoRedirect = false; if (q.referer != null) a.Referer = q.referer;
+                var a = GitHub.Anfrage(Umleitung(u).AbsoluteUri); a.AllowAutoRedirect = false; if (q.referer != null) a.Referer = q.referer; gestellt(a);
                 HttpWebResponse r;
                 try { r = (HttpWebResponse)a.GetResponse(); }
                 catch (WebException x)
@@ -108,9 +109,17 @@ namespace WinUtilityTools
             public override void Write(byte[] p, int ab, int anzahl) { throw new NotSupportedException(); }
         }
 
-        internal static void Lade(Quelle q, string datei, Action<string> zeile)
+        // „stand“ bekommt die geladenen Bytes. Abbrechen endet mit OperationCanceledException.
+        internal static void Lade(Quelle q, string datei, Action<string> zeile, Action<long> stand = null, CancellationToken halt = default(CancellationToken))
         {
-            using (var r = Oeffne(q))
+            HttpWebRequest laeuft = null;
+            using (halt.Register(() => { var a = laeuft; if (a != null) a.Abort(); }))
+                try { Lade(q, datei, zeile, stand, a => { laeuft = a; halt.ThrowIfCancellationRequested(); }); }
+                catch (Exception) { halt.ThrowIfCancellationRequested(); throw; } // Das Abbrechen meldet sich als Netzfehler.
+        }
+        static void Lade(Quelle q, string datei, Action<string> zeile, Action<long> stand, Action<HttpWebRequest> gestellt)
+        {
+            using (var r = Oeffne(q, gestellt))
                 try
                 {
                     // Manche Server packen die Datei immer, auch ungefragt. Dann ist ContentLength die gepackte Größe.
@@ -122,7 +131,7 @@ namespace WinUtilityTools
                         {
                             da += n; if (da > Grenze) throw ZuGross(q);
                             aus.Write(p, 0, n); if (r.ContentLength <= 0 || netz.Gelesen * 100 / r.ContentLength == gezeigt) continue;
-                            gezeigt = netz.Gelesen * 100 / r.ContentLength;
+                            gezeigt = netz.Gelesen * 100 / r.ContentLength; if (stand != null) stand(netz.Gelesen);
                             zeile(gepackt ? Sprache.T("Downloading, " + gezeigt + "%", "Wird geladen, " + gezeigt + " %") : Sprache.T("Downloading, " + gezeigt + "% of ", "Wird geladen, " + gezeigt + " % von ") + Fenster.Groesse(r.ContentLength));
                         }
                         if (gepackt)

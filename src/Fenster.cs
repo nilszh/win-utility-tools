@@ -486,6 +486,11 @@ namespace WinUtilityTools
         // Tests setzen hier etwas anderes ein, damit sie nie einen echten Punkt anlegen.
         internal Action<string> machePunkt = name => { if (!Wiederherstellung.SchutzAn) Wiederherstellung.SchutzEinschalten(); Wiederherstellung.Erstelle(name); };
 
+        Task<bool> OhnePunkt(string grund)
+        {
+            return Frage(Sprache.T("No restore point", "Kein Wiederherstellungspunkt"), Text(Sprache.T("Windows could not create a restore point:\n", "Windows konnte keinen Wiederherstellungspunkt erstellen:\n") + grund + Sprache.T("\n\nYou can still undo tweaks from the history.", "\n\nTweaks lassen sich trotzdem über den Verlauf rückgängig machen.")), Sprache.T("Continue anyway", "Trotzdem fortfahren"));
+        }
+
         internal async Task Fuehre(List<Posten> l, bool fragen)
         {
             if (beschaeftigt) return;
@@ -510,7 +515,7 @@ namespace WinUtilityTools
                     try { await Task.Run(() => machePunkt(Projekt.Name + Sprache.T(": before ", ": vor ") + (l.Count == 1 ? l[0].Name() : Zahl(l.Count)))); }
                     catch (Exception x) { grund = x.Message; Protokoll.Schreib(Sprache.T("Restore point: ", "Wiederherstellungspunkt: ") + grund); }
                     Endlos(balken, false);
-                    if (grund != null && !await Frage(Sprache.T("No restore point", "Kein Wiederherstellungspunkt"), Text(Sprache.T("Windows could not create a restore point:\n", "Windows konnte keinen Wiederherstellungspunkt erstellen:\n") + grund + Sprache.T("\n\nYou can still undo tweaks from the history.", "\n\nTweaks lassen sich trotzdem über den Verlauf rückgängig machen.")), Sprache.T("Continue anyway", "Trotzdem fortfahren"))) return;
+                    if (grund != null && !await OhnePunkt(grund)) return;
                     var eltern = mitte.Parent as ScrollViewer; if (eltern != null) eltern.Content = null;
                 }
                 Decke(Sprache.T("Applying changes", "Wird angewendet"), mitte, stopp);

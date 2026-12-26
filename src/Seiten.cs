@@ -278,7 +278,7 @@ namespace WinUtilityTools
             };
         }
         internal static Posten PostenWerkzeug(Werkzeug w) { return new Posten { K = "w:" + w.id, Name = () => w.Name, Art = () => w.Knopf,
-            Was = () => (w.id.StartsWith("dns-") ? Sprache.T("Changes the DNS server of all connected network adapters. ", "Stellt den DNS-Server aller verbundenen Netzwerkadapter um. ") : "") + w.Text.TrimEnd('.') + ".", Risiko = w.risiko, Details = () => Sprache.Setze(w.befehl), Neustart = w.neustart ? "pc" : null, VerlaufArt = () => Sprache.T("Tool run", "Werkzeug ausgeführt"), Tun = z => Ausfuehrer.PowerShell(Sprache.Setze(w.befehl), z) }; }
+            Was = () => (w.id.StartsWith("dns-") ? Sprache.T("Changes the DNS server of all connected network adapters. ", "Stellt den DNS-Server aller verbundenen Netzwerkadapter um. ") : "") + w.Text.TrimEnd('.') + ".", Risiko = w.risiko, Details = () => w.id == "winget" ? WingetReparatur.Details(w.befehl) : Sprache.Setze(w.befehl), Neustart = w.neustart ? "pc" : null, VerlaufArt = () => Sprache.T("Tool run", "Werkzeug ausgeführt"), Tun = z => Ausfuehrer.PowerShell(Sprache.Setze(w.befehl), z) }; }
 
         // ---------- Zeilen ----------
         internal static string Groesse(long b) { return b >= 1073741824 ? (b / 1073741824.0).ToString("0.0", Sprache.Kultur) + " GB" : Math.Round(b / 1048576.0) + " MB"; }
@@ -619,7 +619,10 @@ namespace WinUtilityTools
                 Exception f; if (ladefehler.TryGetValue("Programme", out f)) p.Children.Add(Kasten(NurPruefungFehlt
                     ? Sprache.T("WUT could not find out which programs are already installed. You can still install programs. Message: ", "WUT konnte nicht feststellen, welche Programme schon installiert sind. Du kannst trotzdem Programme installieren. Meldung: ") + f.Message
                     : Sprache.T("WinGet is not responding: ", "WinGet antwortet nicht: ") + f.Message));
-                if (f != null) p.Children.Add(NeuVersuchen());
+                if (f != null)
+                {
+                    var k = new WrapPanel(); k.Children.Add(NeuVersuchen()); var rep = Knopf(Sprache.T("Repair WinGet", "WinGet reparieren"), () => { var y = RepariereWinget(); }); rep.Margin = new Thickness(8, 4, 0, 8); k.Children.Add(rep); p.Children.Add(k);
+                }
                 if (f == null && installiert == null) p.Children.Add(Leer(Sprache.T("Still checking what is already installed …", "Es wird noch geprüft, was schon installiert ist …")));
                 // Installierte stehen je Abschnitt hinten. Vorher gilt A bis Z, damit nur einmal umsortiert wird.
                 var allesGeprueft = (installiert != null || f != null) && (vorhandeneApps != null || ladefehler.ContainsKey("Windows-Apps"));
@@ -853,7 +856,7 @@ namespace WinUtilityTools
                 catch (System.ComponentModel.Win32Exception x) { Melde(Sprache.T("Could not be opened: ", "Ließ sich nicht öffnen: ") + x.Message); }
                 return;
             }
-            await Fuehre(new List<Posten> { PostenWerkzeug(w) }, true);
+            if (w.id == "winget") await RepariereWinget(); else await Fuehre(new List<Posten> { PostenWerkzeug(w) }, true);
         }
 
         void SeiteAufraeumen()

@@ -86,8 +86,9 @@ namespace WinUtilityTools
         internal static string Ersatz(string name)
         {
             var o = Path.Combine(ErsatzBasis, name); Protokoll.Schreib(Sprache.T("Temporary folder can't be used, using instead: ", "Zwischenordner nicht nutzbar, stattdessen: ") + o);
-            Directory.CreateDirectory(o, Rechte(Fenster.Admin())); return o;
+            return Geschuetzt(name);
         }
+        internal static string Geschuetzt(string name) { var o = Path.Combine(ErsatzBasis, name); Directory.CreateDirectory(o, Rechte(Fenster.Admin())); return o; }
         internal static DirectorySecurity Rechte(bool admin)
         {
             var r = new DirectorySecurity(); r.SetAccessRuleProtection(true, false); var verwalter = new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null);

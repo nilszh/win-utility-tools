@@ -41,10 +41,10 @@ namespace WinUtilityTools
         internal static string Installation(string id) { return Argumente(Befehl(Neu, id) + " --silent", Quelle(id)); }
         internal static string Suche(string id) { return Argumente(Befehl("list", id), Quelle(id)); }
 
-        static Lauf Rufe(string a, string quelle, Action<string> zeile, Action<System.Diagnostics.Process> gestartet = null)
+        static Lauf Rufe(string a, string quelle, Action<string> zeile, Action<System.Diagnostics.Process> gestartet = null, Func<bool> halt = null)
         {
             if (!Da) throw new Meldung("WinGet is missing. You can repair it under “Tools”.", "WinGet fehlt. Unter „Werkzeuge“ kannst du es reparieren.");
-            var r = Ausfuehrer.Starte(Exe, Argumente(a, quelle), zeile, null, gestartet);
+            var r = Ausfuehrer.Starte(Exe, Argumente(a, quelle), zeile, halt, gestartet);
             return r.Code == NurOhneRechte ? OhneAdmin(Argumente(a, quelle), r, zeile) : r;
         }
 
@@ -69,20 +69,56 @@ namespace WinUtilityTools
         {
             HashSet<string> l = null;
             // Jeder Versuch bekommt eine neue Datei: Verschwindet der Ordner zwischendurch, legt ihn der nächste wieder an.
-            Geduldig(() =>
-            {
-                using (var datei = new Zwischendatei(".json"))
-                {
-                    var r = Rufe("export -o \"" + datei.Pfad + "\"", "winget", null, datei.Gestartet);
-                    if (File.Exists(datei.Pfad)) l = LiesExport(File.ReadAllText(datei.Pfad));
-                    return r;
-                }
-            }, r => l != null || r.Code == NichtGefunden, QuelleErneuern, System.Threading.Thread.Sleep);
+            Geduldig(() => Exportiere(out l, null), r => l != null || r.Code == NichtGefunden, QuelleErneuern, System.Threading.Thread.Sleep);
             return l ?? new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        }
+        // Die Liste bleibt null, wenn WinGet keine geschrieben hat.
+        static Lauf Exportiere(out HashSet<string> l, Func<bool> halt)
+        {
+            using (var datei = new Zwischendatei(".json"))
+            {
+                var r = Rufe("export -o \"" + datei.Pfad + "\"", "winget", null, datei.Gestartet, halt);
+                l = File.Exists(datei.Pfad) ? LiesExport(File.ReadAllText(datei.Pfad)) : null;
+                return r;
+            }
+        }
+
+        // ---------- Für die Reparatur ----------
+        // null, wenn WinGet arbeitet, sonst der Grund. Derselbe Aufruf wie für die Seite „Programme“, aber nur einmal.
+        internal static Exception Pruefe()
+        {
+            if (!Da) return new Meldung("WinGet is missing.", "WinGet fehlt.");
+            try { HashSet<string> l = null; var r = MitFrist(180, h => Exportiere(out l, h)); return l != null || r.Code == NichtGefunden ? null : Fehler(r); }
+            catch (Exception x) { return MitCode(x); }
+        }
+        // Setzt nur die Quelle „winget“ zurück. Ohne --name träfe es alle, auch selbst hinzugefügte.
+        internal static readonly string[] QuelleNeu = { "source reset --name winget --force --disable-interactivity", "source update --name winget --disable-interactivity" };
+        internal static void SetzeQuelleZurueck(Action<string> zeile)
+        {
+            Lauf falsch = null;
+            foreach (var a in QuelleNeu)
+            {
+                Lauf r; try { r = MitFrist(300, h => Ausfuehrer.Starte(Exe, a, zeile, h)); } catch (System.ComponentModel.Win32Exception x) { throw MitCode(x); }
+                Protokoll.Schreib(r.Text); if (r.Code != 0 && falsch == null) falsch = r;
+            }
+            if (falsch != null) throw Fehler(falsch);
+        }
+        // Ein beschädigtes WinGet kann hängen bleiben. Beendet wird nur der Prozess, den WUT selbst gestartet hat.
+        static Lauf MitFrist(int sekunden, Func<Func<bool>, Lauf> rufe)
+        {
+            var bis = DateTime.UtcNow.AddSeconds(sekunden); var um = false; var r = rufe(() => um = DateTime.UtcNow > bis);
+            if (um) { Protokoll.Schreib(r.Text); throw new Meldung("WinGet did not answer within " + sekunden / 60 + " minutes.", "WinGet hat nach " + sekunden / 60 + " Minuten nicht geantwortet."); }
+            return r;
+        }
+        // Lässt sich WinGet gar nicht erst starten, nennt Windows nur einen Text.
+        static Exception MitCode(Exception x)
+        {
+            var w = x as System.ComponentModel.Win32Exception; if (w == null) return x;
+            var c = " 0x" + (w.NativeErrorCode > 0 ? 0x80070000u | (uint)w.NativeErrorCode & 0xFFFF : (uint)w.NativeErrorCode).ToString("X8") + ")"; return new Meldung("WinGet could not be started: " + w.Message + " (code" + c, "WinGet ließ sich nicht starten: " + w.Message + " (Code" + c);
         }
 
         // Auf einem frischen Windows ist WinGet in den ersten Minuten oft noch nicht bereit. Dann wird seine Paketliste neu geholt und noch dreimal gefragt.
-        static void QuelleErneuern() { Ausfuehrer.Starte(Exe, "source update --name winget --disable-interactivity", null); }
+        static void QuelleErneuern() { Ausfuehrer.Starte(Exe, QuelleNeu[1], null); }
         internal static Lauf Geduldig(Func<Lauf> rufe, Func<Lauf, bool> gut, Action erneuern, Action<int> pause)
         {
             for (int i = 0; ; i++)
@@ -276,7 +312,7 @@ namespace WinUtilityTools
     // Programme, die es nur als Installer in einem GitHub-Release gibt: "github:Besitzer/Projekt#Muster der Datei".
     public static class GitHub
     {
-        public class Datei { public string name, browser_download_url, digest; }
+        public class Datei { public string name, browser_download_url, digest; public long size; }
         public class Release { public string tag_name, body, published_at; public bool draft, prerelease; public Datei[] assets; }
         static readonly Regex Form = new Regex(@"^github:([\w.-]+/[\w.-]+)#(.+)$");
         public static bool Ist(string id) { return Form.IsMatch(id); }
