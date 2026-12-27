@@ -472,6 +472,46 @@ namespace WinUtilityTools
             return t.Task;
         }
 
+        // Calls the action every second until the returned one is called. Tests put something else in here so that they do not have to wait.
+        internal Func<Action, Action> everySecond = tick => { var t = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) }; t.Tick += (o, e) => tick(); t.Start(); return t.Stop; };
+
+        // The second question before startup entries are deleted, once per run. Deleting is locked for five seconds, cancelling works at once.
+        Task<bool> ConfirmDelete(List<StartupEntry> l)
+        {
+            var t = new TaskCompletionSource<bool>(); int left = 5; Action stop = () => { }; EventHandler closed = (o, e) => stop();
+            Action<bool> done = w => { stop(); Closed -= closed; Gone(); t.TrySetResult(w); };
+            var s = new StackPanel { Tag = 560.0 }; s.Children.Add(Text(Localization.T("Deleting is only meant for broken or wrong entries that should no longer be there.", "Löschen ist nur für defekte oder falsche Einträge gedacht, die eigentlich nicht mehr da sein sollten."), "Text", true));
+            var off = Text(Localization.T("If a program should just stop starting with Windows, turning it off is enough.", "Soll ein Programm nur nicht mehr mit Windows starten, reicht Ausschalten.")); off.Margin = new Thickness(0, 6, 0, 14); s.Children.Add(off);
+            Func<string, string, IEnumerable<StartupEntry>, StackPanel> part = (title, color, g) =>
+            {
+                var i = new StackPanel(); var u = Text(title + " (" + g.Count() + ")", color, true); AutomationProperties.SetHeadingLevel(u, AutomationHeadingLevel.Level2); i.Children.Add(u);
+                foreach (var e in g)
+                {
+                    var n = Text(e.Display, "Text", true); n.Margin = new Thickness(0, 8, 0, 0); i.Children.Add(n);
+                    i.Children.Add(Text(e.Reason == null ? StartCommand(e.Command) : (e.Broken ? "" : Localization.T("Can't be checked: ", "Nicht prüfbar: ")) + e.Reason(), "Muted", false, "FsSmall"));
+                }
+                return i;
+            };
+            // What probably still works comes first and in red.
+            var intact = l.Where(e => !e.Broken).ToList(); var broken = l.Where(e => e.Broken).ToList();
+            if (intact.Count > 0) s.Children.Add(RedBox(part(Localization.T("Looks fine", "Sieht in Ordnung aus"), "Red", intact)));
+            if (broken.Count > 0) { var i = part(Localization.T("Broken", "Defekt"), "Text", broken); i.Margin = new Thickness(17, 0, 17, 0); s.Children.Add(i); }
+
+            var state = Text("", "Text", false, "FsSmall"); state.Margin = new Thickness(0, 6, 0, 0); AutomationProperties.SetLiveSetting(state, AutomationLiveSetting.Polite);
+            var bottom = new StackPanel { Margin = new Thickness(0, 8, 0, 0) }; bottom.Children.Add(Hint(Localization.T("You can bring deleted entries back from the history.", "Gelöschte Einträge holst du über den Verlauf zurück."))); bottom.Children.Add(state);
+            var name = Localization.T("Delete", "Löschen"); var no = Button(Localization.T("Cancel", "Abbrechen"), () => done(false));
+            var go = Button(name + " (" + left + ")", () => { if (left <= 0) done(true); }, "PrimaryRemove"); go.IsEnabled = false; AutomationProperties.SetName(go, Localization.T("Delete startup entries", "Autostart-Einträge löschen")); // without the number, otherwise the screen reader could read every second
+            Overlay(Localization.T("Really delete startup entries?", "Autostart-Einträge wirklich löschen?"), s, bottom, new UIElement[] { no, go }); FocusOn(no); cancel = () => done(false);
+            Accessibility.Say(state, Localization.T("You can delete after 5 seconds.", "Löschen geht erst nach 5 Sekunden."));
+            Closed += closed; stop = everySecond(() =>
+            {
+                if (left <= 0) return; if (--left > 0) { go.Content = name + " (" + left + ")"; return; }
+                // The width stays, so "Cancel" does not move away under the mouse. The focus stays too, so a hasty Enter deletes nothing.
+                stop(); go.MinWidth = go.ActualWidth; go.Content = name; go.IsEnabled = true; Accessibility.Say(state, Localization.T("You can delete now.", "Du kannst jetzt löschen."));
+            });
+            return t.Task;
+        }
+
         // Shows an operation with a running bar. Returns false and a message if it fails.
         Task<bool> Wait(string title, string text, Action<Action<string>> perform) { return Wait(title, text, (z, a) => perform(z), null); }
         // With "stopper" there is a button to cancel. "perform" reports text and share from 0 to 1 and stops with OperationCanceledException.
@@ -508,6 +548,7 @@ namespace WinUtilityTools
             if (busy) return;
             var withPoint = false;
             if (ask) { var w = await Confirm(l); if (w < 0 || busy) return; withPoint = w == 1; }
+            var deletes = l.Where(p => p.Deletes).Select(p => p.Start).ToList(); if (ask && deletes.Count > 0 && (!await ConfirmDelete(deletes) || busy)) return;
             busy = true;
             var error = new List<KeyValuePair<QueueItem, string>>(); int done = 0; bool halted = false; var succeeded = new List<QueueItem>();
             try

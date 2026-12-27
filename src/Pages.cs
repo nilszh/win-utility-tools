@@ -95,7 +95,7 @@ namespace WinUtilityTools
         internal Dictionary<string, DateFormat> appData = new Dictionary<string, DateFormat>(); // per app package, see Removable
         internal bool newestFirst = ValueStore.Read(Settings, "Reihenfolge") == "neueste";
         internal List<AppUpdate> updates; internal List<UnverifiedException> updatesPending = new List<UnverifiedException>();
-        internal List<StartupEntry> startup = new List<StartupEntry>(); bool startupReady;
+        internal List<StartupEntry> startup = new List<StartupEntry>(); internal bool startupReady;
         internal Func<List<StartupEntry>> fetchStartup = () => Startup.Read(); // Tests put in sample places.
         List<Junk> junk = Cleanup.List();
         internal List<Device> devices;
@@ -316,8 +316,12 @@ namespace WinUtilityTools
         void HintGone(string s)
         {
             var i = new StackPanel(); i.Children.Add(Text(Localization.T("This page uninstalls, it doesn't install.", "Hier wird deinstalliert, nicht installiert."), "Red", true)); i.Children.Add(Text(s, "Text", false, "FsSmall"));
-            var b = new Border { Child = i, BorderThickness = new Thickness(1), Padding = new Thickness(16, 10, 16, 11), Margin = new Thickness(0, 0, 0, 14) };
-            ColorOf(b, Border.BackgroundProperty, "RedZone"); ColorOf(b, Border.BorderBrushProperty, "RedBorder"); b.SetResourceReference(Border.CornerRadiusProperty, "R3"); content.Children.Add(b);
+            content.Children.Add(RedBox(i));
+        }
+        static Border RedBox(UIElement x)
+        {
+            var b = new Border { Child = x, BorderThickness = new Thickness(1), Padding = new Thickness(16, 10, 16, 11), Margin = new Thickness(0, 0, 0, 14) };
+            ColorOf(b, Border.BackgroundProperty, "RedZone"); ColorOf(b, Border.BorderBrushProperty, "RedBorder"); b.SetResourceReference(Border.CornerRadiusProperty, "R3"); return b;
         }
 
         UIElement TitleText(string s)
