@@ -1,3 +1,5 @@
+<div align="center">
+
 <img src="marke/wut-schriftzug.svg" alt="WUT – Win Utility Tools" width="465">
 
 # WUT – Win Utility Tools
@@ -14,6 +16,8 @@
 [**Download**](https://github.com/nilszh/win-utility-tools/releases/latest) · [**Website**](https://wut.nilszh.de) · [Changelog](https://wut.nilszh.de/changelog) · [Suggest a program or feature](https://github.com/nilszh/win-utility-tools/issues/new/choose) · [Ko-fi](https://ko-fi.com/nilszh)
 
 Install programs, tweak Windows, clean up, and find drivers. All in one window, in English or German, for Windows 11.
+
+</div>
 
 ## Get started
 
