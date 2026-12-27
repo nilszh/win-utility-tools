@@ -26,7 +26,7 @@ $Version = ##VERSION##
 $FromIso = ##ISO##
 $DoneCodes = ##DONE##   # «WinGet: installed or already up to date|WinGet: installiert oder schon aktuell»
 $RestartPending = ##RESTART##   # «WinGet: installed, restart missing|WinGet: installiert, Neustart fehlt»
-$UnelevatedOnly = ##UNELEVATED##   # «WinGet: the installer refuses administrator rights|WinGet: Der Installer verweigert Adminrechte»
+$UnelevatedOnly = ##UNELEVATED##   # «WinGet: does not work with administrator rights|WinGet: geht nicht mit Adminrechten»
 $SetUpWinget = ##WINGET##
 $Steps = @(
 ##CONTENT##
@@ -95,12 +95,12 @@ function Start-Unelevated([string]$Exe, [string]$Arguments) {
 }
 # «The same command once more without administrator rights, in the account that is signed in.|Derselbe Befehl noch einmal ohne Adminrechte, im angemeldeten Konto.»
 function Call-WingetUnelevated([string]$Arguments) {
-    Say '  «This program does not allow administrator rights. WinGet starts again without them …|Dieses Programm erlaubt keine Adminrechte. WinGet startet noch einmal ohne …»'
+    Say '  «This cannot be done with administrator rights for this program. WinGet starts again without them …|Bei diesem Programm geht das nicht mit Adminrechten. WinGet startet noch einmal ohne …»'
     if ($WutSid -and $WutSid -ne (Get-UserSid)) { $e = @{ Reason = 'account' } }
     else { try { $e = Start-Unelevated $WingetExe $Arguments } catch { throw ('«WinGet could not be started without administrator rights|WinGet ließ sich ohne Adminrechte nicht starten»: ' + $_.Exception.GetBaseException().Message) } }
-    if ($e.Reason -eq 'account') { throw '«This program does not allow administrator rights and would end up in the wrong account, because you confirmed with a different one. It was not installed. Sign in with an administrator account and start the package there.|Dieses Programm erlaubt keine Adminrechte und würde im falschen Konto landen, weil du mit einem anderen bestätigt hast. Es wurde nicht installiert. Melde dich mit einem Administratorkonto an und starte das Paket dort.»' }
-    if ($e.Reason -eq 'elevated') { throw '«This program does not allow administrator rights, but Windows gives them to every program here. Either User Account Control (UAC) is turned off, or this is the built-in Administrator account. Turn UAC on and restart the PC, or use a different account.|Dieses Programm erlaubt keine Adminrechte, aber Windows gibt sie hier jedem Programm. Entweder ist die Benutzerkontensteuerung (UAC) ausgeschaltet, oder das ist das eingebaute Administratorkonto. Schalte UAC ein und starte den PC neu, oder nimm ein anderes Konto.»' }
-    if ($e.Reason) { throw '«This program does not allow administrator rights. To start it without them, the package needs the Windows desktop, and that is not running. Sign in to Windows normally and try again.|Dieses Programm erlaubt keine Adminrechte. Um es ohne sie zu starten, braucht das Paket den Windows-Desktop, und der läuft nicht. Melde dich normal bei Windows an und versuch es noch einmal.»' }
+    if ($e.Reason -eq 'account') { throw '«This cannot be done with administrator rights for this program. Without them it would end up in the wrong account, because you confirmed with a different one. It was not installed. Sign in with an administrator account and start the package there.|Bei diesem Programm geht das nicht mit Adminrechten. Ohne sie würde es im falschen Konto landen, weil du mit einem anderen bestätigt hast. Es wurde nicht installiert. Melde dich mit einem Administratorkonto an und starte das Paket dort.»' }
+    if ($e.Reason -eq 'elevated') { throw '«This cannot be done with administrator rights for this program, but Windows gives them to every program here. Either User Account Control (UAC) is turned off, or this is the built-in Administrator account. Turn UAC on and restart the PC, or use a different account.|Bei diesem Programm geht das nicht mit Adminrechten, aber Windows gibt sie hier jedem Programm. Entweder ist die Benutzerkontensteuerung (UAC) ausgeschaltet, oder das ist das eingebaute Administratorkonto. Schalte UAC ein und starte den PC neu, oder nimm ein anderes Konto.»' }
+    if ($e.Reason) { throw '«This cannot be done with administrator rights for this program. To start it without them, the package needs the Windows desktop, and that is not running. Sign in to Windows normally and try again.|Bei diesem Programm geht das nicht mit Adminrechten. Um es ohne sie zu starten, braucht das Paket den Windows-Desktop, und der läuft nicht. Melde dich normal bei Windows an und versuch es noch einmal.»' }
     $e.Code
 }
 function Test-Winget { Test-Path -LiteralPath $WingetExe }
@@ -118,7 +118,7 @@ function Do-Program($s) {
     if ($State.Reason) { throw $State.Reason }
     if ((Start-Quiet $WingetExe $s.Search) -eq 0) { return 'already' }
     $code = Call-Winget $s.Command
-    if ($code -eq $UnelevatedOnly) { $code = Call-WingetUnelevated $s.Command }
+    if ($UnelevatedOnly -contains $code) { $code = Call-WingetUnelevated $s.Command }
     if ($code -eq $RestartPending) { $State.Restart = $true }
     if ($DoneCodes -notcontains $code) { throw ('«WinGet reports an error|WinGet meldet einen Fehler» (0x{0:X8}).' -f $code) }
     'done'

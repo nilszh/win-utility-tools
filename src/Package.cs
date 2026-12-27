@@ -56,7 +56,7 @@ namespace WinUtilityTools
             var values = new Dictionary<string, string>
             {
                 { "HEAD", "::   " + version.ToString(3) + ", " + Clock.Now() + "\n::\n" + string.Join("\n", content) }, { "VERSION", Text(version.ToString(3)) }, { "ISO", iso ? "$true" : "$false" },
-                { "DONE", "@(" + string.Join(", ", Winget.Done.Concat(new[] { Winget.RestartPending })) + ")" }, { "RESTART", Winget.RestartPending.ToString() }, { "WINGET", Text(repair) }, { "UNELEVATED", Winget.UnelevatedOnly.ToString() }, { "SOURCE", Source },
+                { "DONE", "@(" + string.Join(", ", Winget.Done.Concat(new[] { Winget.RestartPending })) + ")" }, { "RESTART", Winget.RestartPending.ToString() }, { "WINGET", Text(repair) }, { "UNELEVATED", "@(" + Winget.UnelevatedOnly + ", " + Winget.UserScope + ")" }, { "SOURCE", Source },
                 { "CONTENT", string.Join("\n", lines.Select(z => "    " + z)) }, { "PREAMBLE", Preamble }
             };
             // Replaced in one pass: what was put in is not searched again.
