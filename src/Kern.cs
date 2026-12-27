@@ -204,7 +204,13 @@ namespace WinUtilityTools
             using (var w = Wurzel(pfad, out rest))
             using (var k = w.CreateSubKey(rest)) SchreibRoh(k, name, wert);
         }
-        internal static void SchreibRoh(RegistryKey k, string name, RohWert wert) { Pruefe(RegSetValueExW(k.Handle, name, 0, wert.Art, wert.Daten, wert.Daten.Length)); }
+        // Windows liest bei Text ohne Abschlusszeichen hinter das Ende der Daten und hängt zwei Bytes an, wenn dort zufällig eine Null steht.
+        // Deshalb stehen dahinter Bytes, die keine Null sind. Geschrieben wird nur die echte Länge.
+        internal static void SchreibRoh(RegistryKey k, string name, RohWert wert)
+        {
+            int l = wert.Daten.Length; var d = new byte[l + 4]; wert.Daten.CopyTo(d, 0); for (int i = l; i < d.Length; i++) d[i] = 255;
+            Pruefe(RegSetValueExW(k.Handle, name, 0, wert.Art, d, l));
+        }
 
         public static RegistryKey Wurzel(string pfad, out string rest)
         {
