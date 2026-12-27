@@ -142,6 +142,9 @@ foreach ($f in 'powercfg.exe', 'Get-AppxPackage', 'Remove-AppxPackage', 'Get-App
         {
             var forbidden = Winget.UnelevatedOnly.ToString(); Is(Winget.UnelevatedOnly.ToString("X8") == "8A150056", "the right code"); const string id = "Spotify.Spotify"; string account = T("wrong account", "falschen Konto"), uac = "(UAC)", desktop = T("the Windows desktop", "den Windows-Desktop"), hint = T("starts again without", "startet noch einmal ohne");
 
+            // The messages have to be right for installing, updating and removing.
+            var userScope = Winget.UserScope.ToString(); Is(Winget.UserScope.ToString("X8") == "8A15007D" && Winget.RemoveFailed.ToString("X8") == "8A150030", "the right codes for removing"); Func<string, bool> neutral = s => !Regex.IsMatch(s, "install|allow|erlaubt", RegexOptions.IgnoreCase);
+
             // In WUT: install, update and remove.
             var exe = Winget.Exe; var real = Winget.unelevated; var differs = Winget.otherAccount;
             using (var o = new PackageSample()) try
@@ -151,15 +154,38 @@ foreach ($f in 'powercfg.exe', 'Get-AppxPackage', 'Remove-AppxPackage', 'Get-App
                 var u = new AppUpdate { Id = id, Name = "Spotify", Old = "1", New = "2" };
                 Func<string, Unelevated.LaunchResult, Action, string> run = (code, e, perform) => { o.ForgetCalls(); second.Clear(); lines.Clear(); result = e; File.WriteAllText(o.Location + "\\" + id + ".code", code); try { perform(); return "ok"; } catch (InvalidOperationException x) { return x.Message; } };
                 Func<int, Unelevated.LaunchResult> with = c => new Unelevated.LaunchResult { Code = c, Text = "Text vom zweiten Lauf\n" }; Action incoming = () => Winget.Install(id, lines.Add), fresh = () => Winget.Update(u, lines.Add);
-                foreach (var perform in new[] { incoming, fresh })
+                // 0x8A15007D comes for portable packages too, on installing and updating.
+                foreach (var first in new[] { forbidden, userScope }) foreach (var perform in new[] { incoming, fresh })
                 {
-                    var r = run(forbidden, with(0), perform); Is(r == "ok" && o.Calls.Length == 1 && second.Count == 1 && second[0] == o.Calls[0] && lines.Any(z => z.Contains(hint)) && lines.Contains("Zeile ohne Rechte"), "the same command exactly once without admin rights: " + r + " " + string.Join("|", o.Calls) + " / " + string.Join("|", second));
-                    r = run(forbidden, with(1603), perform); Is(r.Contains("0x00000643") && r.Contains("Text vom zweiten Lauf") && second.Count == 1, "the result of the second run counts: " + r); r = run(forbidden, with(Winget.UnelevatedOnly), perform); Is(r.Contains("0x8A150056") && second.Count == 1, "no third attempt: " + r);
-                    foreach (var f in Winget.Done) Is(run(forbidden, with(f), perform) == "ok", "already up to date is no error here either: " + f.ToString("X8"));
-                    foreach (var c in new[] { "0", "-1978335189", "1603", "5", "-1978335145", "-1978335147" }) { run(c, with(0), perform); Is(second.Count == 0 && o.Calls.Length == 1 && !lines.Any(z => z.Contains(hint)), "other code, no second way: " + c); }
-                    foreach (var g in new[] { new[] { "account", account }, new[] { "elevated", uac }, new[] { "shell", desktop } }) { r = run(forbidden, new Unelevated.LaunchResult { Reason = g[0] }, perform); Is(r.Contains(g[1]) && !r.Contains("0x"), "clear message, " + g[0] + ": " + r); }
-                    discard = new System.ComponentModel.Win32Exception(1058); r = run(forbidden, null, perform); discard = null; Is(r.Contains(new System.ComponentModel.Win32Exception(1058).Message) && r.Contains(T("could not be started", "nicht starten")), "the start itself fails: " + r);
-                    Winget.otherAccount = () => true; r = run(forbidden, with(0), perform); Winget.otherAccount = () => false; Is(r.Contains(account) && second.Count == 0, "other account: nothing started: " + r);
+                    var r = run(first, with(0), perform); Is(r == "ok" && o.Calls.Length == 1 && second.Count == 1 && second[0] == o.Calls[0] && lines.Any(z => z.Contains(hint)) && lines.Contains("Zeile ohne Rechte"), "the same command exactly once without admin rights: " + r + " " + string.Join("|", o.Calls) + " / " + string.Join("|", second));
+                    r = run(first, with(1603), perform); Is(r.Contains("0x00000643") && r.Contains("Text vom zweiten Lauf") && second.Count == 1, "the result of the second run counts: " + r); r = run(first, with(int.Parse(first)), perform); Is(r.Contains("0x" + int.Parse(first).ToString("X8")) && second.Count == 1, "no third attempt: " + r);
+                    foreach (var f in Winget.Done) Is(run(first, with(f), perform) == "ok", "already up to date is no error here either: " + f.ToString("X8"));
+                    foreach (var c in new[] { "0", "-1978335189", "1603", "5", "-1978335145", "-1978335147", "-1978335106", "-1978335108" }) { run(c, with(0), perform); Is(second.Count == 0 && o.Calls.Length == 1 && !lines.Any(z => z.Contains(hint)), "other code, no second way: " + c); }
+                    foreach (var g in new[] { new[] { "account", account }, new[] { "elevated", uac }, new[] { "shell", desktop } }) { r = run(first, new Unelevated.LaunchResult { Reason = g[0] }, perform); Is(r.Contains(g[1]) && !r.Contains("0x") && neutral(r), "clear message, " + g[0] + ": " + r); }
+                    discard = new System.ComponentModel.Win32Exception(1058); r = run(first, null, perform); discard = null; Is(neutral(r) && r.Contains(new System.ComponentModel.Win32Exception(1058).Message) && r.Contains(T("could not be started", "nicht starten")), "the start itself fails: " + r);
+                    Winget.otherAccount = () => true; r = run(first, with(0), perform); Winget.otherAccount = () => false; Is(neutral(r) && r.Contains(account) && second.Count == 0, "other account: nothing started: " + r);
+                }
+
+                // Removing. The entry is simulated too, "gone" is the number of looks after which it has disappeared.
+                const string arp = @"ARP\User\X64\WUT Probe"; int looks = 0, gone = 0, pauses = 0; string still = T("The program is still there", "Das Programm ist noch da"), running = T("may still be running", "Vielleicht läuft es noch"), window = T("window of the program", "Fenster des Programms");
+                Func<string, Unelevated.LaunchResult, int, string> remove = (code, e, after) =>
+                {
+                    looks = pauses = 0; gone = after; File.WriteAllText(o.Location + "\\--exact.code", code);
+                    return run("0", e, () => Winget.Remove(arp, lines.Add, x => { Is(x == arp, "only its own entry"); return looks++ < gone; }, ms => pauses++));
+                };
+                {
+                    var r = remove(userScope, with(0), 0); Is(r == "ok" && o.Calls.Length == 1 && o.Calls[0].StartsWith(Winget.RemoveCommand(arp)) && second.SequenceEqual(o.Calls) && lines.Any(z => z.Contains(hint) && neutral(z)) && pauses == 0, "remove: the same command exactly once without admin rights: " + r + " " + string.Join("|", second));
+                    r = remove(userScope, with(0), 5); Is(r == "ok" && pauses == 5 && second.Count == 1 && lines.Any(z => z.Contains(window)), "remove: waits until the entry is gone: " + r + pauses);
+                    r = remove(userScope, with(0), 999); Is(r.Contains(still) && r.Contains(running) && pauses == 60 && second.Count == 1, "remove: still there after the second run: " + r);
+                    r = remove(userScope, with(Winget.RemoveFailed), 999); Is(r.Contains("0x8A150030") && r.Contains("Text vom zweiten Lauf") && r.Contains(running) && pauses == 0 && second.Count == 1, "remove: its uninstaller fails without admin rights: " + r);
+                    r = remove(userScope, with(5), 999); Is(r.Contains("0x00000005") && !r.Contains(running) && second.Count == 1, "remove: other error without a guess: " + r);
+                    r = remove(userScope, with(Winget.RemoveFailed), 0); Is(r == "ok", "remove: gone despite the error: " + r);
+                    r = remove(userScope, with(Winget.UserScope), 999); Is(r.Contains("0x8A15007D") && !r.Contains(running) && second.Count == 1 && o.Calls.Length == 1, "remove: no third attempt: " + r);
+                    r = remove("0", with(0), 999); Is(r.Contains(still) && !r.Contains(running) && second.Count == 0, "remove: with admin rights the message stays: " + r);
+                    r = remove(Winget.RemoveFailed.ToString(), with(0), 999); Is(r.Contains("0x8A150030") && !r.Contains(running) && second.Count == 0, "remove: other code, no second way: " + r);
+                    foreach (var g in new[] { new[] { "account", account }, new[] { "elevated", uac }, new[] { "shell", desktop } }) { r = remove(userScope, new Unelevated.LaunchResult { Reason = g[0] }, 999); Is(r.Contains(g[1]) && !r.Contains("0x") && neutral(r) && pauses == 0, "remove: clear message, " + g[0] + ": " + r); }
+                    discard = new System.ComponentModel.Win32Exception(1058); r = remove(userScope, null, 999); discard = null; Is(neutral(r) && r.Contains(new System.ComponentModel.Win32Exception(1058).Message), "remove: the start itself fails: " + r);
+                    Winget.otherAccount = () => true; r = remove(userScope, with(0), 999); Winget.otherAccount = () => false; Is(r.Contains(account) && neutral(r) && second.Count == 0, "remove: other account, nothing started: " + r);
                 }
                 bool no = false; try { Winget.Install("a & calc", lines.Add); } catch (ArgumentException) { no = true; } Is(no, "invalid identifier does not even get that far");
             }

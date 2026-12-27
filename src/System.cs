@@ -33,6 +33,8 @@ namespace WinUtilityTools
         internal const int RestartPending = unchecked((int)0x8A150109); // installed, a restart completes it
 
         internal const int UnelevatedOnly = unchecked((int)0x8A150056); // the installer refuses administrator rights, Spotify for example
+        internal const int UserScope = unchecked((int)0x8A15007D); // only for the account: WinGet 1.30 does not remove that with administrator rights, and does not install or update portable programs there
+        internal const int RemoveFailed = unchecked((int)0x8A150030); // the program's own uninstaller reported an error
 
         // WUT calls these commands, and the same ones are in the install package.
         static string Arguments(string a, string source) { return a + Silent + (source == null ? "" : " --source " + source); }
@@ -45,7 +47,7 @@ namespace WinUtilityTools
         {
             if (!Present) throw new UserError("WinGet is missing. You can repair it under “Tools”.", "WinGet fehlt. Unter „Werkzeuge“ kannst du es reparieren.");
             var r = Runner.Start(Exe, Arguments(a, source), row, halted, started);
-            return r.Code == UnelevatedOnly ? WithoutAdmin(Arguments(a, source), r, row) : r;
+            return r.Code == UnelevatedOnly || r.Code == UserScope ? WithoutAdmin(Arguments(a, source), r, row) : r;
         }
 
         // WUT always runs with administrator rights, and WinGet does not give them up itself. So the same command exactly once more without them. That result then counts.
@@ -53,16 +55,16 @@ namespace WinUtilityTools
         internal static Func<bool> otherAccount = () => Account.Different;
         static RunResult WithoutAdmin(string arguments, RunResult first, Action<string> row)
         {
-            Log.Write(first.Text); var text = Localization.T("This program doesn't allow administrator rights. WinGet starts again without them …", "Dieses Programm erlaubt keine Administratorrechte. WinGet startet noch einmal ohne …");
+            Log.Write(first.Text); var text = Localization.T("This can't be done with administrator rights for this program. WinGet starts again without them …", "Bei diesem Programm geht das nicht mit Administratorrechten. WinGet startet noch einmal ohne …");
             Log.Write(text); if (row != null) row(text);
             Unelevated.LaunchResult e;
             try { e = otherAccount() ? new Unelevated.LaunchResult { Reason = "account" } : unelevated(Exe, arguments, row, 10); }
-            catch (System.ComponentModel.Win32Exception x) { throw new UserError("This program doesn't allow administrator rights, and WinGet could not be started without them: " + x.Message, "Dieses Programm erlaubt keine Administratorrechte, und ohne sie ließ sich WinGet nicht starten: " + x.Message); }
-            if (e.Reason == "account") throw new UserError("This program doesn't allow administrator rights and would end up in the wrong account, because WUT is running under a different one than you signed in with. Nothing was installed. Sign in with an administrator account and start WUT there.", "Dieses Programm erlaubt keine Administratorrechte und würde im falschen Konto landen, denn WUT läuft unter einem anderen als dem angemeldeten. Es wurde nichts installiert. Melde dich mit einem Administratorkonto an und starte WUT dort.");
-            if (e.Reason == "elevated") throw new UserError("This program doesn't allow administrator rights, but Windows gives them to every program here. Either User Account Control (UAC) is turned off, or this is the built-in Administrator account. Turn UAC on and restart the PC, or use a different account.", "Dieses Programm erlaubt keine Administratorrechte, aber Windows gibt sie hier jedem Programm. Entweder ist die Benutzerkontensteuerung (UAC) ausgeschaltet, oder das ist das eingebaute Administratorkonto. Schalte UAC ein und starte den PC neu, oder nimm ein anderes Konto.");
-            if (e.Reason != null) throw new UserError("This program doesn't allow administrator rights. To start it without them, WUT needs the Windows desktop, and that isn't running. Sign in to Windows normally and try again.", "Dieses Programm erlaubt keine Administratorrechte. Um es ohne sie zu starten, braucht WUT den Windows-Desktop, und der läuft nicht. Melde dich normal bei Windows an und versuch es noch einmal.");
+            catch (System.ComponentModel.Win32Exception x) { throw new UserError("This can't be done with administrator rights for this program, and WinGet could not be started without them: " + x.Message, "Bei diesem Programm geht das nicht mit Administratorrechten, und ohne sie ließ sich WinGet nicht starten: " + x.Message); }
+            if (e.Reason == "account") throw new UserError("This can't be done with administrator rights for this program. Without them, WinGet would work in the wrong account, because WUT is running under a different one than you signed in with. Nothing was changed. Sign in with the administrator account that WUT is running under and start WUT there.", "Bei diesem Programm geht das nicht mit Administratorrechten. Ohne sie würde WinGet im falschen Konto arbeiten, denn WUT läuft unter einem anderen als dem angemeldeten. Es wurde nichts geändert. Melde dich mit dem Administratorkonto an, unter dem WUT läuft, und starte WUT dort.");
+            if (e.Reason == "elevated") throw new UserError("This can't be done with administrator rights for this program, but Windows gives them to every program here. Either User Account Control (UAC) is turned off, or this is the built-in Administrator account. Turn UAC on and restart the PC, or use a different account.", "Bei diesem Programm geht das nicht mit Administratorrechten, aber Windows gibt sie hier jedem Programm. Entweder ist die Benutzerkontensteuerung (UAC) ausgeschaltet, oder das ist das eingebaute Administratorkonto. Schalte UAC ein und starte den PC neu, oder nimm ein anderes Konto.");
+            if (e.Reason != null) throw new UserError("This can't be done with administrator rights for this program. To start WinGet without them, WUT needs the Windows desktop, and that isn't running. Sign in to Windows normally and try again.", "Bei diesem Programm geht das nicht mit Administratorrechten. Um WinGet ohne sie zu starten, braucht WUT den Windows-Desktop, und der läuft nicht. Melde dich normal bei Windows an und versuch es noch einmal.");
             Log.Write(Localization.T("End: code ", "Ende: Code ") + e.Code);
-            return new RunResult { Code = e.Code, Text = e.Text };
+            return new RunResult { Code = e.Code, Text = e.Text, Unelevated = true };
         }
 
         public static HashSet<string> Installed()
@@ -200,17 +202,21 @@ namespace WinUtilityTools
             if (!ArpValid(arp)) throw new ArgumentException(Localization.T("Invalid ID: ", "Ungültige Kennung: ") + arp);
             return "uninstall --id \"" + arp + "\" --exact --silent";
         }
-        public static void Remove(string arp, Action<string> z)
+        public static void Remove(string arp, Action<string> z) { Remove(arp, z, InstalledApps.Exists, System.Threading.Thread.Sleep); }
+        internal static void Remove(string arp, Action<string> z, Func<string, bool> exists, Action<int> pause)
         {
             var r = Invoke(RemoveCommand(arp), null, z);
             // Some programs report back before they are gone. What counts is whether the entry disappears.
-            for (int i = 0; r.Code == 0 && i < 60 && InstalledApps.Exists(arp); i++)
+            for (int i = 0; r.Code == 0 && i < 60 && exists(arp); i++)
             {
                 if (i == 3) z(Localization.T("Is a window of the program open? Then finish removing it there.", "Ist ein Fenster des Programms offen? Dann schließe das Entfernen dort ab."));
-                System.Threading.Thread.Sleep(1000);
+                pause(1000);
             }
-            if (!InstalledApps.Exists(arp)) return;
-            if (r.Code != 0) throw Error(r);
+            if (!exists(arp)) return;
+            // Without administrator rights an uninstaller cannot end its program if that runs with them. WUT does not end it either, so it only says what may help.
+            var hint = Localization.T("The program may still be running with administrator rights. Its uninstaller can't close it then. Close it completely, also in the notification area next to the clock, and try again.", "Vielleicht läuft es noch mit Administratorrechten. Dann kann sein Deinstallationsprogramm es nicht beenden. Beende es ganz, auch im Infobereich neben der Uhr, und versuch es noch einmal.");
+            if (r.Code != 0) { var x = Error(r); throw r.Unelevated && r.Code == RemoveFailed ? new InvalidOperationException(x.Message + "\n" + hint, x) : x; }
+            if (r.Unelevated) throw new UserError("The program is still there. " + hint + " Or a window is waiting for you, or the removal was canceled.", "Das Programm ist noch da. " + hint + " Oder ein Fenster wartet auf dich, oder das Entfernen wurde abgebrochen.");
             throw new UserError("The program is still there. A window may be waiting for you, or the removal was canceled.", "Das Programm ist noch da. Vielleicht wartet ein Fenster auf dich, oder das Entfernen wurde abgebrochen.");
         }
     }

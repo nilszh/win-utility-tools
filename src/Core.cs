@@ -502,7 +502,7 @@ namespace WinUtilityTools
         }
     }
 
-    public class RunResult { public int Code; public string Text; }
+    public class RunResult { public int Code; public string Text; public bool Unelevated; }
 
     // A file in the temp folder that another program fills. If WUT ends earlier, that program is ended,
     // otherwise it would write the file only afterwards and nobody would clean it up.
