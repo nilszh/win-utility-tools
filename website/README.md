@@ -1,52 +1,52 @@
-# Webseite wut.nilszh.de
+# Website wut.nilszh.de
 
-Statische Seite in einem nginx-Container ohne root. Sie veröffentlicht keine Ports, davor sitzt der vorhandene Nginx Proxy Manager (NPM).
+Static page in an nginx container without root. It publishes no ports, the existing Nginx Proxy Manager (NPM) sits in front of it.
 
-## Seiten
+## Pages
 
-| Englisch (Standard) | Deutsch | Dateien |
+| English (default) | German | Files |
 |---|---|---|
 | `/` | `/de` | `index.html`, `de/index.html` |
 | `/changelog` | `/de/neuerungen` | `changelog.html`, `de/neuerungen.html` |
 | `/legal-notice` | `/de/impressum` | `legal-notice.html`, `de/impressum.html` |
 | `/privacy` | `/de/datenschutz` | `privacy.html`, `de/datenschutz.html` |
 
-- Jede Änderung in beiden Sprachen machen. Kopf und Fuß stehen in jeder Datei.
-- Eine neue Seite braucht einen Eintrag in `nginx.conf`, sonst ergibt sie 404, dazu den Link zur anderen Sprache und die `hreflang`-Zeilen.
-- Bilder liegen unter `images/en` und `images/de` und bleiben eine Woche im Browser. Ein geändertes Bild deshalb unter neuem Namen ablegen.
+- Make every change in both languages. Header and footer are in every file.
+- A new page needs an entry in `nginx.conf`, otherwise it results in 404, plus the link to the other language and the `hreflang` lines.
+- Images are in `images/en` and `images/de` and stay in the browser for a week. So store a changed image under a new name.
 
-## Bei einem Release
+## On a release
 
-Erst das Release auf GitHub veröffentlichen, dann die Webseite:
+First publish the release on GitHub, then the website:
 
-1. **Neuerungen:** in `changelog.html` und `de/neuerungen.html` oben den Abschnitt der neuen Version anlegen. Beim Datum den Platzhalter samt `<mark>` ersetzen, z. B. `<time datetime="2026-12-31">31-12-2026</time>`.
-2. **Download-Knopf:** dieselbe Version in `index.html` und `de/index.html` bei `<span class="version">` eintragen.
-3. **Bauen:** wie unter „Aktualisieren“. Maßgeblich ist die oberste Version in `changelog.html`. Steht irgendwo eine andere, bricht das Bauen mit einem Hinweis ab und die alte Seite läuft weiter. Nur prüfen geht mit `sh check.sh`.
+1. **What's new:** in `changelog.html` and `de/neuerungen.html`, add the section of the new version at the top. Replace the placeholder of the date including `<mark>`, e.g. `<time datetime="2026-12-31">31-12-2026</time>`.
+2. **Download button:** enter the same version in `index.html` and `de/index.html` at `<span class="version">`.
+3. **Build:** as under "Updating". The topmost version in `changelog.html` counts. If a different one is anywhere else, the build stops with a message and the old page keeps running. To only check, use `sh check.sh`.
 
-Der Download-Link zeigt immer auf das neueste Release, auch wenn die Nummer am Knopf noch alt ist. Offene Platzhalter nennt die Prüfung nur als Hinweis (sichtbar mit `docker compose build --progress=plain`).
+The download link always points to the latest release, even if the number on the button is still old. The check only mentions open placeholders as a note (visible with `docker compose build --progress=plain`).
 
-## Vor der Veröffentlichung
+## Before publishing
 
-In `legal-notice.html`, `privacy.html`, `de/impressum.html` und `de/datenschutz.html` alle `[PLATZHALTER: …]` und `[PLACEHOLDER: …]` ersetzen, den Text prüfen und den Hinweis „Entwurf“ bzw. „Draft“ entfernen. Das Repository ist öffentlich: Wer die Angaben nicht auf GitHub haben will, trägt sie nur auf dem Server ein und committet sie nicht.
+In `legal-notice.html`, `privacy.html`, `de/impressum.html` and `de/datenschutz.html`, replace all `[PLATZHALTER: …]` and `[PLACEHOLDER: …]`, check the text and remove the note "Entwurf" or "Draft". The repository is public: if you do not want the details on GitHub, enter them only on the server and do not commit them.
 
-## Einrichten
+## Setting up
 
-1. **DNS:** Für `wut.nilszh.de` einen A-Eintrag auf die IPv4-Adresse des Servers anlegen, bei IPv6 zusätzlich einen AAAA-Eintrag.
-2. **Stack starten:** Das Netz `nginx-proxy-manager` muss schon existieren.
+1. **DNS:** Create an A record for `wut.nilszh.de` with the IPv4 address of the server, with IPv6 an AAAA record as well.
+2. **Start the stack:** The network `nginx-proxy-manager` must already exist.
 
    ```sh
    git clone https://github.com/nilszh/win-utility-tools.git
    cd win-utility-tools/website
    docker compose up -d --build
-   docker compose ps   # nach kurzer Zeit „healthy“
+   docker compose ps   # after a short time "healthy"
    ```
 
-3. **Proxy Host in NPM anlegen:**
+3. **Create the proxy host in NPM:**
    - Domain Names: `wut.nilszh.de`
    - Scheme: `http`, Forward Hostname: `wut-web`, Forward Port: `8080`
-   - SSL: neues Zertifikat über Let's Encrypt, dazu *Force SSL*, *HTTP/2* und *HSTS* einschalten
+   - SSL: new certificate through Let's Encrypt, and switch on *Force SSL*, *HTTP/2* and *HSTS*
 
-## Aktualisieren
+## Updating
 
 ```sh
 cd win-utility-tools/website
@@ -54,4 +54,4 @@ git pull
 docker compose up -d --build
 ```
 
-Neue nginx-Version: das Tag in der ersten Zeile vom `Dockerfile` ändern, dann ebenso bauen.
+New nginx version: change the tag in the first line of the `Dockerfile`, then build the same way.

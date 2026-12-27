@@ -1,14 +1,14 @@
-// Ohne dieses Skript bleibt alles lesbar: Der Befehl lässt sich markieren.
+// Everything stays readable without this script: the command can be selected.
 const $ = id => document.getElementById(id);
 
-const befehl = $('befehl'), kopieren = $('kopieren'), meldung = $('meldung');
-kopieren.hidden = false;
-kopieren.addEventListener('click', async () => {
+const command = $('command'), copy = $('copy'), message = $('message');
+copy.hidden = false;
+copy.addEventListener('click', async () => {
   try {
-    await navigator.clipboard.writeText(befehl.textContent);
-    meldung.textContent = kopieren.dataset.kopiert;
+    await navigator.clipboard.writeText(command.textContent);
+    message.textContent = copy.dataset.copied;
   } catch {
-    getSelection().selectAllChildren(befehl);
-    meldung.textContent = kopieren.dataset.markiert;
+    getSelection().selectAllChildren(command);
+    message.textContent = copy.dataset.selected;
   }
 });
