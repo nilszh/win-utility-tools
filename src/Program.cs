@@ -3,40 +3,40 @@ using System.Windows;
 
 namespace WinUtilityTools
 {
-    public static class Programm
+    public static class Program
     {
         [STAThread]
         public static void Main(string[] args)
         {
-            var nachUpdate = Array.IndexOf(args, Aktualisierung.Schalter) >= 0;
-            Lage.Bestimme();
-            // Vor allem anderen, auch vor Gesperrt(): Dort entstünde schon WUT-Data. Sprache.Lies liest nur.
-            var archiv = Archivstart.Ordner(Lage.Ordner);
-            if (archiv != null) { Sprache.Lies(); MessageBox.Show(Archivstart.Text(Archivstart.Daten(archiv)), Projekt.Name, MessageBoxButton.OK, MessageBoxImage.Warning); return; }
-            if (Lage.Art == Laufart.Portabel) { var grund = Lage.Gesperrt(); if (grund != null) { Sprache.Lies(); MessageBox.Show(Lage.GesperrtText(grund), Projekt.Name, MessageBoxButton.OK, MessageBoxImage.Warning); return; } }
-            Sprache.Lies(); // Schon für die Meldung gleich. Hier nur lesen, sonst entfällt die Übernahme.
-            // Nach einem Update kurz warten, bis die alte Version beendet ist.
-            using (var sperre = Sperre.Nimm(Sperre.Namen, nachUpdate ? 20000 : 0))
+            var afterUpdate = Array.IndexOf(args, SelfUpdate.Switches) >= 0;
+            AppLocation.Determine();
+            // Before everything else, even before Locked(): WUT-Data would already be created there. Localization.Read only reads.
+            var archiv = ArchiveLaunch.Folder(AppLocation.Folder);
+            if (archiv != null) { Localization.Read(); MessageBox.Show(ArchiveLaunch.Text(ArchiveLaunch.Data(archiv)), Project.Name, MessageBoxButton.OK, MessageBoxImage.Warning); return; }
+            if (AppLocation.Kind == RunMode.Portable) { var reason = AppLocation.Locked(); if (reason != null) { Localization.Read(); MessageBox.Show(AppLocation.LockedText(reason), Project.Name, MessageBoxButton.OK, MessageBoxImage.Warning); return; } }
+            Localization.Read(); // Already for the message below. Only read here, otherwise the migration would be skipped.
+            // After an update wait a moment until the old version has ended.
+            using (var gate = InstanceLock.Take(InstanceLock.Names, afterUpdate ? 20000 : 0))
             {
-                if (nachUpdate) System.Threading.Tasks.Task.Run(new Action(Aktualisierung.RaeumeAuf));
-                if (sperre == null) { MessageBox.Show(Projekt.Name + Sprache.T(" is already running.", " läuft schon."), Projekt.Name); return; }
-                // Nur hier, nicht im Fenster: Tests öffnen das Fenster und dürfen nichts übernehmen.
-                // Die portable Art übernimmt nichts vom PC.
-                if (Lage.Art != Laufart.Portabel)
+                if (afterUpdate) System.Threading.Tasks.Task.Run(new Action(SelfUpdate.CleanUp));
+                if (gate == null) { MessageBox.Show(Project.Name + Localization.T(" is already running.", " läuft schon."), Project.Name); return; }
+                // Only here, not in the window: tests open the window and must not migrate anything.
+                // The portable kind takes nothing over from the PC.
+                if (AppLocation.Kind != RunMode.Portable)
                 {
-                    Fenster.Einstellungen = Uebernahme.Ort(Fenster.Einstellungen, @"HKCU\Software\" + Projekt.FrueherName);
-                    Speicher.Basis = Uebernahme.Ort(Speicher.Basis, @"HKLM\SOFTWARE\" + Projekt.FrueherName);
+                    MainWindow.Settings = Migration.Location(MainWindow.Settings, @"HKCU\Software\" + Project.FormerName);
+                    BackupStore.BaseDir = Migration.Location(BackupStore.BaseDir, @"HKLM\SOFTWARE\" + Project.FormerName);
                 }
-                Installation.Vermerke(Aktualisierung.Jetzige);
-                Sprache.Lies();
+                Installation.Note(SelfUpdate.CurrentVersion);
+                Localization.Read();
                 var app = new Application();
                 app.DispatcherUnhandledException += (o, e) =>
                 {
-                    Protokoll.Schreib(Sprache.T("Unexpected error: ", "Unerwarteter Fehler: ") + e.Exception);
-                    MessageBox.Show(Sprache.T("An unexpected error occurred:\n\n", "Es ist ein unerwarteter Fehler aufgetreten:\n\n") + e.Exception.Message + Sprache.T("\n\nSee the log for details:\n", "\n\nDetails stehen im Protokoll unter\n") + Protokoll.Ordner, Projekt.Name, MessageBoxButton.OK, MessageBoxImage.Error);
+                    Log.Write(Localization.T("Unexpected error: ", "Unerwarteter Fehler: ") + e.Exception);
+                    MessageBox.Show(Localization.T("An unexpected error occurred:\n\n", "Es ist ein unerwarteter Fehler aufgetreten:\n\n") + e.Exception.Message + Localization.T("\n\nSee the log for details:\n", "\n\nDetails stehen im Protokoll unter\n") + Log.Folder, Project.Name, MessageBoxButton.OK, MessageBoxImage.Error);
                     e.Handled = true;
                 };
-                app.Run(new Fenster());
+                app.Run(new MainWindow());
             }
         }
     }

@@ -111,9 +111,9 @@ Icons installierter Programme liest das Programm vom PC. Die übrigen lädt es b
 Die Listen liegen als JSON unter `data/`. Jeder Text steht zweimal da, erst Englisch, dann Deutsch.
 
 - **Programm** (`programs.json`): `["WinGet-Kennung", "Name", "Beschreibung englisch", "Beschreibung deutsch"]`. Dazu gehört ein Eintrag in `icons.json` mit der Website des Programms oder der Adresse eines Bildes.
-- **Programm direkt vom Hersteller** (`direct.json`): Die Kennung `direkt:name` in `programs.json` verweist auf einen Eintrag mit Adresse, erlaubten Servern (`hosts`) und unterzeichnender Firma (`firma`). `version` und `sha256` gehören zusammen. Lass beide weg, wenn die Adresse immer die neueste Version liefert.
+- **Programm direkt vom Hersteller** (`direct.json`): Die Kennung `direkt:name` in `programs.json` verweist auf einen Eintrag mit Adresse, erlaubten Servern (`hosts`) und unterzeichnender Firma (`company`). `version` und `sha256` gehören zusammen. Lass beide weg, wenn die Adresse immer die neueste Version liefert.
 - **Windows-App** (`windows-apps.json`): `["Paket", "Name englisch", "Name deutsch", "Beschreibung englisch", "Beschreibung deutsch"]`
-- **Tweak oder Werkzeug** (`tweaks.json`, `tools.json`): `"name": ["Englisch", "Deutsch"]`, ebenso `text` und `knopf`. Ein Registry-Eintrag hat die Form `Pfad|Name|neuer Wert|Windows-Standard|Typ`. Ein leerer Standard heißt, dass es den Wert normalerweise nicht gibt, Typ `s` steht für Text.
+- **Tweak oder Werkzeug** (`tweaks.json`, `tools.json`): `"name": ["Englisch", "Deutsch"]`, ebenso `text` und `button`. Ein Registry-Eintrag hat die Form `Pfad|Name|neuer Wert|Windows-Standard|Typ`. Ein leerer Standard heißt, dass es den Wert normalerweise nicht gibt, Typ `s` steht für Text.
 - **Gruppe** (`groups.json`): der angezeigte Name jeder Gruppe. Der deutsche Name in den Listen ist nur der Schlüssel.
 - **Befehle und Webadressen:** `«englisch|deutsch»` für die Teile, die sich unterscheiden.
 

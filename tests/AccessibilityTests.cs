@@ -1,4 +1,4 @@
-// Größe, Kontrast und Bedienung ohne Maus. Die schnellen Prüfungen messen Farben und Merker, die Läufe „zugang-…“ gehen durch das ganze Fenster.
+// Size, contrast and use without a mouse. The quick checks measure colors and stored values, the runs "access-…" go through the whole window.
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -18,358 +18,358 @@ namespace WinUtilityTools
 {
     public static partial class Tests
     {
-        // ---------- Schnelle Prüfungen ----------
-        static void Zugaenge()
+        // ---------- Quick checks ----------
+        static void AccessibilityChecks()
         {
-            Ist(string.Join(" ", Zugang.Stufen) == "80 90 100 110 125 150 175 200", "Stufen von 80 bis 200 %");
-            foreach (var w in new[] { null, "", "x", "0", "-100", "99", "300", "1e2" }) Ist(Zugang.LiesGroesse(w) == 100, "unbrauchbare Größe zählt als 100 %: " + w); foreach (var n in Zugang.Stufen) Ist(Zugang.LiesGroesse(n.ToString()) == n, "Größe gelesen: " + n);
-            var hin = new List<int> { 80 }; while (Zugang.Naechste(hin.Last(), 1) != hin.Last() && hin.Count < 20) hin.Add(Zugang.Naechste(hin.Last(), 1)); Ist(hin.SequenceEqual(Zugang.Stufen), "Plus geht durch alle Stufen: " + string.Join(" ", hin));
-            var her = new List<int> { 200 }; while (Zugang.Naechste(her.Last(), -1) != her.Last() && her.Count < 20) her.Add(Zugang.Naechste(her.Last(), -1)); Ist(her.SequenceEqual(Zugang.Stufen.Reverse()), "Minus geht durch alle Stufen: " + string.Join(" ", her));
-            Action<Key, ModifierKeys, int?> taste = (k, m, soll) => Ist(Zugang.Richtung(k, m) == soll, "Kürzel " + m + " + " + k);
-            foreach (var m in new[] { ModifierKeys.Control, ModifierKeys.Control | ModifierKeys.Shift }) { taste(Key.OemPlus, m, 1); taste(Key.Add, m, 1); taste(Key.OemMinus, m, -1); taste(Key.Subtract, m, -1); taste(Key.D0, m, 0); taste(Key.NumPad0, m, 0); taste(Key.A, m, null); }
-            foreach (var m in new[] { ModifierKeys.None, ModifierKeys.Shift, ModifierKeys.Alt, ModifierKeys.Control | ModifierKeys.Alt /* AltGr */, ModifierKeys.Control | ModifierKeys.Windows }) foreach (var k in new[] { Key.OemPlus, Key.OemMinus, Key.D0 }) taste(k, m, null);
-            // Bekannte Werte, damit die Messung selbst stimmt.
-            Ist(Math.Abs(Zugang.Kontrast(Colors.White, Colors.Black) - 21) < .001 && Math.Abs(Zugang.Kontrast(Color.FromRgb(0x76, 0x76, 0x76), Colors.White) - 4.54) < .01 && Zugang.Kontrast(Colors.Red, Colors.Red) == 1, "Kontrast richtig gemessen");
-            Farbwerte();
+            Is(string.Join(" ", Accessibility.Levels) == "80 90 100 110 125 150 175 200", "steps from 80 to 200 %");
+            foreach (var w in new[] { null, "", "x", "0", "-100", "99", "300", "1e2" }) Is(Accessibility.ReadSize(w) == 100, "unusable size counts as 100 %: " + w); foreach (var n in Accessibility.Levels) Is(Accessibility.ReadSize(n.ToString()) == n, "size read: " + n);
+            var destination = new List<int> { 80 }; while (Accessibility.Next(destination.Last(), 1) != destination.Last() && destination.Count < 20) destination.Add(Accessibility.Next(destination.Last(), 1)); Is(destination.SequenceEqual(Accessibility.Levels), "plus goes through all steps: " + string.Join(" ", destination));
+            var source = new List<int> { 200 }; while (Accessibility.Next(source.Last(), -1) != source.Last() && source.Count < 20) source.Add(Accessibility.Next(source.Last(), -1)); Is(source.SequenceEqual(Accessibility.Levels.Reverse()), "minus goes through all steps: " + string.Join(" ", source));
+            Action<Key, ModifierKeys, int?> key = (k, m, expected) => Is(Accessibility.Direction(k, m) == expected, "shortcut " + m + " + " + k);
+            foreach (var m in new[] { ModifierKeys.Control, ModifierKeys.Control | ModifierKeys.Shift }) { key(Key.OemPlus, m, 1); key(Key.Add, m, 1); key(Key.OemMinus, m, -1); key(Key.Subtract, m, -1); key(Key.D0, m, 0); key(Key.NumPad0, m, 0); key(Key.A, m, null); }
+            foreach (var m in new[] { ModifierKeys.None, ModifierKeys.Shift, ModifierKeys.Alt, ModifierKeys.Control | ModifierKeys.Alt /* AltGr */, ModifierKeys.Control | ModifierKeys.Windows }) foreach (var k in new[] { Key.OemPlus, Key.OemMinus, Key.D0 }) key(k, m, null);
+            // Known values so that the measurement itself is right.
+            Is(Math.Abs(Accessibility.Contrast(Colors.White, Colors.Black) - 21) < .001 && Math.Abs(Accessibility.Contrast(Color.FromRgb(0x76, 0x76, 0x76), Colors.White) - 4.54) < .01 && Accessibility.Contrast(Colors.Red, Colors.Red) == 1, "contrast measured correctly");
+            ColorValues();
         }
 
-        // Alle Farben mit jeder Akzentfarbe, normal und mit hohem Kontrast, dazu Kontrastdesigns von Windows.
-        static void Farbwerte()
+        // All colors with every accent color, normal and with high contrast, plus contrast themes of Windows.
+        static void ColorValues()
         {
-            var echt = Zugang.Systemfarben; var kleinste = new Dictionary<string, double>();
+            var real = Accessibility.SystemPalette; var smallest = new Dictionary<string, double>();
             try
             {
-                foreach (var hoch in new[] { false, true })
+                foreach (var high in new[] { false, true })
                 {
-                    Zugang.Systemfarben = () => null;
-                    foreach (var a in Fenster.Akzente.Keys)
-                    { var k = hoch ? "hoher Kontrast" : "normal"; var r = new ResourceDictionary(); Fenster.Faerbe(r, a, hoch); var w = Werte(r, hoch, k + ", " + a); double alt; kleinste[k] = kleinste.TryGetValue(k, out alt) ? Math.Min(alt, w) : w; }
+                    Accessibility.SystemPalette = () => null;
+                    foreach (var a in MainWindow.Accents.Keys)
+                    { var k = high ? "high contrast" : "normal"; var r = new ResourceDictionary(); MainWindow.Paint(r, a, high); var w = Values(r, high, k + ", " + a); double old; smallest[k] = smallest.TryGetValue(k, out old) ? Math.Min(old, w) : w; }
                 }
-                // Die vier Kontrastdesigns von Windows 11 und eines mit unlesbarer Auswahl.
-                foreach (var d in Kontrastdesigns)
+                // The four contrast themes of Windows 11 and one with an unreadable selection.
+                foreach (var d in ContrastThemes)
                 {
-                    var c = d.Value.Split(' ').Select(x => (Color)ColorConverter.ConvertFromString(x)).ToArray(); Zugang.Systemfarben = () => c;
-                    foreach (var a in Fenster.Akzente.Keys)
+                    var c = d.Value.Split(' ').Select(x => (Color)ColorConverter.ConvertFromString(x)).ToArray(); Accessibility.SystemPalette = () => c;
+                    foreach (var a in MainWindow.Accents.Keys)
                     {
-                        var r = new ResourceDictionary(); Fenster.Faerbe(r, a); Werte(r, true, "Windows-Design " + d.Key + ", " + a);
-                        Ist(Farbton((Brush)r["Bg"]) == c[0] && Farbton((Brush)r["Text"]) == c[1] && Farbton((Brush)r["Leise"]) == c[1] && Farbton((Brush)r["Rand"]) == c[1], "Farben von Windows übernommen: " + d.Key + ", " + a);
-                        Ist(r.Values.OfType<SolidColorBrush>().Select(b => b.Color).Where(x => x.A > 0 && x != Colors.White && x != Colors.Black).All(c.Contains), "keine eigenen Farben neben dem Kontrastdesign: " + d.Key + ", " + a);
+                        var r = new ResourceDictionary(); MainWindow.Paint(r, a); Values(r, true, "Windows theme " + d.Key + ", " + a);
+                        Is(Tint((Brush)r["Bg"]) == c[0] && Tint((Brush)r["Text"]) == c[1] && Tint((Brush)r["Muted"]) == c[1] && Tint((Brush)r["Border"]) == c[1], "colors taken over from Windows: " + d.Key + ", " + a);
+                        Is(r.Values.OfType<SolidColorBrush>().Select(b => b.Color).Where(x => x.A > 0 && x != Colors.White && x != Colors.Black).All(c.Contains), "no colors of our own next to the contrast theme: " + d.Key + ", " + a);
                     }
                 }
             }
-            finally { Zugang.Systemfarben = echt; }
-            if (!Sprache.Deutsch) Console.WriteLine("kleinster Textkontrast: " + string.Join(", ", kleinste.Select(k => k.Key + " " + k.Value.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture))));
+            finally { Accessibility.SystemPalette = real; }
+            if (!Localization.German) Console.WriteLine("smallest text contrast: " + string.Join(", ", smallest.Select(k => k.Key + " " + k.Value.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture))));
         }
-        static readonly Dictionary<string, string> Kontrastdesigns = new Dictionary<string, string> { { "Wasser", "#202020 #ffffff #8ee3f0 #263b50" }, { "Dämmerung", "#2d3236 #ffffff #a1bfde #212d3b" }, { "Nachthimmel", "#000000 #ffffff #d6b4fd #2b2b2b" }, { "Wüste", "#fffaef #3d3d3d #903909 #fff5e3" }, { "schwache Auswahl", "#000000 #ffff00 #202020 #303030" } };
-        // Text 4,5:1, mit hohem Kontrast 7:1. Rahmen und Zeichen 3:1. Liefert den kleinsten Textwert.
-        static double Werte(ResourceDictionary r, bool hoch, string wo)
+        static readonly Dictionary<string, string> ContrastThemes = new Dictionary<string, string> { { "Wasser", "#202020 #ffffff #8ee3f0 #263b50" }, { "Dusk", "#2d3236 #ffffff #a1bfde #212d3b" }, { "Nachthimmel", "#000000 #ffffff #d6b4fd #2b2b2b" }, { "Desert", "#fffaef #3d3d3d #903909 #fff5e3" }, { "weak selection", "#000000 #ffff00 #202020 #303030" } };
+        // Text 4.5:1, with high contrast 7:1. Borders and glyphs 3:1. Returns the smallest text value.
+        static double Values(ResourceDictionary r, bool high, string wo)
         {
-            var soll = hoch ? 7.0 : 4.5; if (wo.StartsWith("Windows")) soll = 4.5; /* Wie kräftig ein Design ist, bestimmt Windows. */ var min = 99.0;
-            Action<string, double, string> pruefe = (vorn, s, hinten) => { foreach (var h in hinten.Split(' ')) { var w = Zugang.Kontrast(Farbton((Brush)r[vorn]), Farbton((Brush)r[h])); if (s >= 4.5) min = Math.Min(min, w); Ist(w >= s, "Kontrast " + wo + ": " + vorn + " auf " + h + " " + w.ToString("0.00") + " statt " + s); } };
-            pruefe("Text", soll, "Bg Fl Fl2 Hoch Kn KnHover KnDruck Hover Zart NavHier NavHover ZeFl RotZ RotZart"); pruefe("Leise", soll, "Bg Fl Hoch Kn KnHover KnDruck Hover Zart ZeFl RotZart NavHover");
-            pruefe("Ak", soll, "Bg Fl Hoch Hover Zart NavHier NavHover ZeFl"); pruefe("AufAk", soll, "Ak AkHover"); pruefe("AufRot", soll, "Rot RotHover"); pruefe("Gelb", soll, "GelbZ"); pruefe("Rot", soll, "RotZ RotZart Hoch Bg Hover NavHover ZeFl"); pruefe("Rot", soll, "KnHover KnDruck");
-            pruefe("Ak", 3, "Kn KnHover KnDruck RotZart"); pruefe("Leise", 3, "Fl Hoch Fl2"); pruefe("Fk", 3, "Bg Fl Hoch Kn Zart NavHier ZeFl"); pruefe("Zeichen", 3, "Bg NavHier NavHover");
-            if (hoch) { pruefe("Rand", 3, "Bg Fl Hoch"); pruefe("KnRand", 3, "Bg Fl Hoch Kn ZeFl"); pruefe("KaRand", 3, "Bg Fl"); pruefe("AkRand", 3, "Hoch Bg"); pruefe("RotRand", 3, "Hoch Bg Fl"); pruefe("RandHover", 3, "Fl"); pruefe("Spur", 3, "Hoch Bg"); }
+            var expected = high ? 7.0 : 4.5; if (wo.StartsWith("Windows")) expected = 4.5; /* Windows decides how strong a theme is. */ var min = 99.0;
+            Action<string, double, string> check = (front, s, back) => { foreach (var h in back.Split(' ')) { var w = Accessibility.Contrast(Tint((Brush)r[front]), Tint((Brush)r[h])); if (s >= 4.5) min = Math.Min(min, w); Is(w >= s, "contrast " + wo + ": " + front + " on " + h + " " + w.ToString("0.00") + " instead of " + s); } };
+            check("Text", expected, "Bg Surface Surface2 Raised Btn BtnHover BtnPressed Hover Soft NavHere NavHover RowSurface RedZone RedSoft"); check("Muted", expected, "Bg Surface Raised Btn BtnHover BtnPressed Hover Soft RowSurface RedSoft NavHover");
+            check("Accent", expected, "Bg Surface Raised Hover Soft NavHere NavHover RowSurface"); check("OnAccent", expected, "Accent AccentHover"); check("OnRed", expected, "Red RedHover"); check("Yellow", expected, "YellowZone"); check("Red", expected, "RedZone RedSoft Raised Bg Hover NavHover RowSurface"); check("Red", expected, "BtnHover BtnPressed");
+            check("Accent", 3, "Btn BtnHover BtnPressed RedSoft"); check("Muted", 3, "Surface Raised Surface2"); check("Fk", 3, "Bg Surface Raised Btn Soft NavHere RowSurface"); check("Glyph", 3, "Bg NavHere NavHover");
+            if (high) { check("Border", 3, "Bg Surface Raised"); check("BtnBorder", 3, "Bg Surface Raised Btn RowSurface"); check("CardBorder", 3, "Bg Surface"); check("AccentBorder", 3, "Raised Bg"); check("RedBorder", 3, "Raised Bg Surface"); check("BorderHover", 3, "Surface"); check("Track", 3, "Raised Bg"); }
             return min;
         }
 
-        // ---------- Leertaste ----------
-        // WPF fragt bei der Leertaste nach der echten Maus und nach Alt. Hält hier gerade jemand eine Maustaste, bleibt der Klick zu Recht aus, das sagt nichts über den Knopf.
-        // Deshalb zählt nur ein Versuch, bei dem davor und danach nichts gedrückt war. Bleibt der Klick dann aus, ist das ein echter Fehler.
-        static void Leertaste(Window f, ButtonBase b)
+        // ---------- Space bar ----------
+        // For the space bar WPF asks for the real mouse and for Alt. If somebody holds a mouse button right now, the click is rightly missing, that says nothing about the button.
+        // So only an attempt counts with nothing pressed before and after it. If the click is missing then, it is a real error.
+        static void SpaceKey(Window f, ButtonBase b)
         {
-            Func<bool> frei = () => Mouse.PrimaryDevice.LeftButton == MouseButtonState.Released && (Keyboard.Modifiers & ModifierKeys.Alt) == 0;
+            Func<bool> free = () => Mouse.PrimaryDevice.LeftButton == MouseButtonState.Released && (Keyboard.Modifiers & ModifierKeys.Alt) == 0;
             for (var v = 0; v < 100; v++)
             {
-                if (!frei()) { Pumpe(100); continue; }
-                b.Focus(); var klicks = 0; RoutedEventHandler zaehle = (o, e) => klicks++; b.Click += zaehle; Tastendruck(f, b, Key.Space, true); var unten = b.IsPressed; Tastendruck(f, b, Key.Space, false); b.Click -= zaehle;
-                if (unten && klicks == 1) return; if (!frei() && klicks == 0) { Pumpe(100); continue; }
-                Ist(false, "Leertaste löst genau einen Klick aus: " + AutomationProperties.GetName(b) + ", gedrückt " + unten + ", Klicks " + klicks); return;
+                if (!free()) { Pump(100); continue; }
+                b.Focus(); var clicks = 0; RoutedEventHandler countUp = (o, e) => clicks++; b.Click += countUp; KeyPress(f, b, Key.Space, true); var bottom = b.IsPressed; KeyPress(f, b, Key.Space, false); b.Click -= countUp;
+                if (bottom && clicks == 1) return; if (!free() && clicks == 0) { Pump(100); continue; }
+                Is(false, "space bar triggers exactly one click: " + AutomationProperties.GetName(b) + ", pressed " + bottom + ", Klicks " + clicks); return;
             }
-            Ist(false, "Maustaste oder Alt zehn Sekunden lang gedrückt, die Leertaste ließ sich nicht prüfen");
+            Is(false, "mouse button or Alt held for ten seconds, the space bar could not be checked");
         }
-        static void Tastendruck(Window f, UIElement e, Key k, bool ab) { e.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(f), 0, k) { RoutedEvent = ab ? Keyboard.KeyDownEvent : Keyboard.KeyUpEvent }); }
-        // Der Weg einer echten Taste durch das Fenster, mit beliebigen Umschalttasten.
-        static bool Kuerzel(Window f, Key k, ModifierKeys m)
+        static void KeyPress(Window f, UIElement e, Key k, bool ab) { e.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(f), 0, k) { RoutedEvent = ab ? Keyboard.KeyDownEvent : Keyboard.KeyUpEvent }); }
+        // The way of a real key through the window, with any modifier keys.
+        static bool ShortcutKeys(Window f, Key k, ModifierKeys m)
         {
-            var echt = Zugang.Tasten; Zugang.Tasten = () => m;
-            try { var ziel = FocusManager.GetFocusedElement(f) as UIElement ?? f; var e = new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(f), 0, k) { RoutedEvent = Keyboard.PreviewKeyDownEvent }; ziel.RaiseEvent(e); Pumpe(60); return e.Handled; } finally { Zugang.Tasten = echt; }
+            var real = Accessibility.Keys; Accessibility.Keys = () => m;
+            try { var target = FocusManager.GetFocusedElement(f) as UIElement ?? f; var e = new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(f), 0, k) { RoutedEvent = Keyboard.PreviewKeyDownEvent }; target.RaiseEvent(e); Pump(60); return e.Handled; } finally { Accessibility.Keys = real; }
         }
 
-        // ---------- Läufe durch das Fenster ----------
-        static readonly string[] Kachelbilder = { "Übersicht", "Programme", "Tweaks", "Einstellungen" };
-        static void Zugangslauf(Fenster f, string ordner)
+        // ---------- Runs through the window ----------
+        static readonly string[] TileImages = { "Übersicht", "Programme", "Tweaks", "Einstellungen" };
+        static void AccessibilityRun(MainWindow f, string folder)
         {
-            Func<string, string> datei = n => Path.Combine(ordner, n + ".png"); f.neueVersion = Rel("v9.0.0"); f.holeVersion = v => Rel(v); f.holeReleases = Erfunden; f.laufend = new Version(0, 11, 0);
-            f.punkte = new List<Punkt> { new Punkt { Nummer = 2, Name = "Probe", Zeitpunkt = new DateTime(2026, 12, 25, 1, 2, 3) } }; f.OhneLadefehler();
-            f.iso = new IsoInfo { Pfad = @"C:\ISO\Win11_25H2.iso", Groesse = 7730941133, Architektur = "amd64", Editionen = new[] { "Windows 11 Home", "Windows 11 Pro" } };
-            Beispiele(f); f.AllesAuf();
-            // Auf den Seiten für Paket und ISO sind Gruppen jeder Art offen, auch mit Gesperrtem und Riskantem, und etwas ist gewählt.
-            foreach (var z in new[] { f.fuerPaket, f.fuerIso }) { z.Offen.UnionWith(new[] { "p:Browser", "p:Runtimes & Treiber", "a:", "t:Datenschutz", "t:Windows Update" }); z.K.UnionWith(new[] { "p:Brave.Brave", "t:standort", "u:update-aus" }); }
+            Func<string, string> file = n => Path.Combine(folder, n + ".png"); f.newVersion = Rel("v9.0.0"); f.fetchVersion = v => Rel(v); f.fetchReleases = Invented; f.current = new Version(0, 11, 0);
+            f.points = new List<RestorePoint> { new RestorePoint { Number = 2, Name = "Probe", CreatedAt = new DateTime(2026, 12, 25, 1, 2, 3) } }; f.WithoutLoadError();
+            f.iso = new IsoInfo { FullPath = @"C:\ISO\Win11_25H2.iso", Size = 7730941133, Architecture = "amd64", Editions = new[] { "Windows 11 Home", "Windows 11 Pro" } };
+            Samples(f); f.ExpandAll();
+            // On the pages for package and ISO, groups of every kind are open, with blocked and risky items too, and something is chosen.
+            foreach (var z in new[] { f.forPackage, f.forIso }) { z.IsOpen.UnionWith(new[] { "p:Browser", "p:Runtimes & Treiber", "a:", "t:Datenschutz", "t:Windows Update" }); z.K.UnionWith(new[] { "p:Brave.Brave", "t:standort", "u:update-aus" }); }
 
-            Merken(f); Kuerzelprobe(f); Farbwechsel(f); Rundgang(f);
-            // Ab hier mit allen Optionen der Windows-Einrichtung, damit auch das Namensfeld überall geprüft wird. Dazu noch einmal der Rundgang und die Meldung bei einem falschen Namen.
-            // Auch ein angehaltener Download steht auf der Seite.
-            f.Oeffne("Windows-ISO"); f.isoStand = ProbeStand(2L << 30); f.Oeffne("Windows-ISO"); Pumpe(50); Ist(Da(f, T("Continue the Windows download", "Windows-Download fortsetzen")), "angehaltener Download zu sehen"); foreach (var x in Einrichtungsoptionen) Klick(f, x); Pumpe(50); Kontofehler(f, datei); Kontofeld(f).Text = "Max Muster"; Pumpe(50); Namen(f, "Windows-ISO mit Einrichtung"); Kreis(f, "Windows-ISO mit Einrichtung", false);
-            Ist(Alle<TextBlock>(f).Count(x => x.IsVisible && AutomationProperties.GetHeadingLevel(x) == AutomationHeadingLevel.Level3) == 1, "Windows-Einrichtung ist eine Überschrift"); foreach (var x in Einrichtungsoptionen) Ist(AutomationProperties.GetHelpText(Haken(f, x)).Length > 30, "Folge für Vorleseprogramme: " + x);
-            // Jede Seite in jeder Größe, im üblichen und im kleinsten Fenster auf einem kleinen Notebook.
-            foreach (var g in new[] { 80, 100, 150, 200 }) foreach (var klein in new[] { false, true })
+            Remember(f); ShortcutSample(f); ColorChange(f); Tour(f);
+            // From here on with all options of the Windows setup so that the name box is checked everywhere too. Plus the tour once more and the message for a wrong name.
+            // A stopped download is on the page too.
+            f.Open("Windows-ISO"); f.isoState = SampleState(2L << 30); f.Open("Windows-ISO"); Pump(50); Is(Present(f, T("Continue the Windows download", "Windows-Download fortsetzen")), "stopped download visible"); foreach (var x in SetupOptions) Click(f, x); Pump(50); AccountErrors(f, file); AccountBox(f).Text = "Max Muster"; Pump(50); Names(f, "Windows ISO with setup options"); Circle(f, "Windows ISO with setup options", false);
+            Is(All<TextBlock>(f).Count(x => x.IsVisible && AutomationProperties.GetHeadingLevel(x) == AutomationHeadingLevel.Level3) == 1, "Windows setup is a heading"); foreach (var x in SetupOptions) Is(AutomationProperties.GetHelpText(CheckBox(f, x)).Length > 30, "consequence for screen readers: " + x);
+            // Every page in every size, in the usual and in the smallest window on a small notebook.
+            foreach (var g in new[] { 80, 100, 150, 200 }) foreach (var small in new[] { false, true })
             {
-                Bildschirm(f, klein ? new Size(1366, 728) : new Size(2560, 1400)); f.StelleGroesse(g, false); var s = g / 100.0; if (klein) { f.Width = f.MinWidth; f.Height = f.MinHeight; } else { f.Width = 1240 * Math.Max(1, s); f.Height = Math.Min(1400, 800 * Math.Max(1, s)); } Pumpe(80);
-                var wo = g + (klein ? "-klein" : ""); var c = (FrameworkElement)f.Content; Ist(f.Width <= (klein ? 1366 : 2560) && f.Height <= (klein ? 728 : 1400) && f.MinWidth <= f.Width && f.MinHeight <= f.Height, "Fenster passt auf den Bildschirm, " + wo + ": " + f.Width + " x " + f.Height);
-                Ist(Math.Abs(c.ActualWidth * s - f.ActualWidth) < 40, "Inhalt füllt das Fenster, " + wo + ": " + c.ActualWidth);
-                foreach (var n in f.SeitenNamen) { f.Oeffne(n); Pumpe(30); Lesbar(f, wo + "-" + n); Drin(f, wo + "-" + n); if (Kachelbilder.Contains(n) || klein && g == 200) KnipsGross(f, datei(wo + "-" + n)); }
+                Screen(f, small ? new Size(1366, 728) : new Size(2560, 1400)); f.SetSize(g, false); var s = g / 100.0; if (small) { f.Width = f.MinWidth; f.Height = f.MinHeight; } else { f.Width = 1240 * Math.Max(1, s); f.Height = Math.Min(1400, 800 * Math.Max(1, s)); } Pump(80);
+                var wo = g + (small ? "-small" : ""); var c = (FrameworkElement)f.Content; Is(f.Width <= (small ? 1366 : 2560) && f.Height <= (small ? 728 : 1400) && f.MinWidth <= f.Width && f.MinHeight <= f.Height, "window fits on the screen, " + wo + ": " + f.Width + " x " + f.Height);
+                Is(Math.Abs(c.ActualWidth * s - f.ActualWidth) < 40, "content fills the window, " + wo + ": " + c.ActualWidth);
+                foreach (var n in f.PageNames) { f.Open(n); Pump(30); Readable(f, wo + "-" + n); Inside(f, wo + "-" + n); if (TileImages.Contains(n) || small && g == 200) CaptureLarge(f, file(wo + "-" + n)); }
             }
-            // Nachfragen, Menü und Popup auch bei größter Schrift auf kleinen Bildschirmen.
+            // Confirmations, menu and popup with the largest text on small screens too.
             foreach (var g in new[] { 100, 150, 200 }) foreach (var b in new[] { new Size(1366, 728), new Size(1280, 680) })
             {
-                if (g == 100 && b.Width > 1300) continue; Bildschirm(f, b); f.StelleGroesse(g, false); f.Width = f.MinWidth; f.Height = f.MinHeight; Pumpe(80);
-                Dialoge(f, n => { var wo = g + "-" + b.Width + "-" + n; Lesbar(f, "dialog-" + wo); Drin(f, "dialog-" + wo); Knopfreihe(f, wo); if (b.Width < 1300) { KnipsGross(f, datei("dialog-" + wo)); } if (g == 150 && b.Width < 1300) { Namen(f, "dialog-" + n); Kreis(f, "dialog-" + n, true); } });
+                if (g == 100 && b.Width > 1300) continue; Screen(f, b); f.SetSize(g, false); f.Width = f.MinWidth; f.Height = f.MinHeight; Pump(80);
+                Dialogs(f, n => { var wo = g + "-" + b.Width + "-" + n; Readable(f, "dialog-" + wo); Inside(f, "dialog-" + wo); ButtonRow(f, wo); if (b.Width < 1300) { CaptureLarge(f, file("dialog-" + wo)); } if (g == 150 && b.Width < 1300) { Names(f, "dialog-" + n); Circle(f, "dialog-" + n, true); } });
             }
-            Eigene(f, datei); Scharf(f);
-            // Hoher Kontrast und die Farben von Windows, gemessen an dem, was wirklich dasteht.
-            Bildschirm(f, new Size(2560, 1400)); f.StelleGroesse(100, false); f.Width = 1240; f.Height = 800;
-            foreach (var n in f.SeitenNamen) { f.Oeffne(n); Pumpe(30); Textfarben(f, 4.5, n); }
-            f.StelleZugang(true, null, null, false); foreach (var n in f.SeitenNamen) { f.Oeffne(n); Pumpe(30); Textfarben(f, 7, "kontrast-" + n); if (Kachelbilder.Contains(n)) KnipsGross(f, datei("kontrast-" + n)); }
-            Dialoge(f, n => { Textfarben(f, 7, "kontrast-dialog-" + n); if (n == "nachfrage" || n == "popup") KnipsGross(f, datei("kontrast-dialog-" + n)); }); f.StelleZugang(false, null, null, false);
-            foreach (var d in Kontrastdesigns.Where(x => x.Key == "Wüste" || x.Key == "Nachthimmel")) { var echt = Zugang.Systemfarben; var c = d.Value.Split(' ').Select(x => (Color)ColorConverter.ConvertFromString(x)).ToArray(); Zugang.Systemfarben = () => c; try { f.StelleZugang(null, null, null, false); foreach (var n in f.SeitenNamen) { f.Oeffne(n); Pumpe(30); Textfarben(f, 4.5, "windows-" + d.Key + "-" + n); if (Kachelbilder.Contains(n)) KnipsGross(f, datei("windows-" + d.Key + "-" + n)); } } finally { Zugang.Systemfarben = echt; } f.StelleZugang(null, null, null, false); }
+            Own(f, file); Sharp(f);
+            // High contrast and the colors of Windows, measured by what is really there.
+            Screen(f, new Size(2560, 1400)); f.SetSize(100, false); f.Width = 1240; f.Height = 800;
+            foreach (var n in f.PageNames) { f.Open(n); Pump(30); TextColors(f, 4.5, n); }
+            f.SetAccessibility(true, null, null, false); foreach (var n in f.PageNames) { f.Open(n); Pump(30); TextColors(f, 7, "kontrast-" + n); if (TileImages.Contains(n)) CaptureLarge(f, file("kontrast-" + n)); }
+            Dialogs(f, n => { TextColors(f, 7, "kontrast-dialog-" + n); if (n == "nachfrage" || n == "popup") CaptureLarge(f, file("kontrast-dialog-" + n)); }); f.SetAccessibility(false, null, null, false);
+            foreach (var d in ContrastThemes.Where(x => x.Key == "Desert" || x.Key == "Nachthimmel")) { var real = Accessibility.SystemPalette; var c = d.Value.Split(' ').Select(x => (Color)ColorConverter.ConvertFromString(x)).ToArray(); Accessibility.SystemPalette = () => c; try { f.SetAccessibility(null, null, null, false); foreach (var n in f.PageNames) { f.Open(n); Pump(30); TextColors(f, 4.5, "windows-" + d.Key + "-" + n); if (TileImages.Contains(n)) CaptureLarge(f, file("windows-" + d.Key + "-" + n)); } } finally { Accessibility.SystemPalette = real; } f.SetAccessibility(null, null, null, false); }
         }
 
-        // Beispiel statt der Programme dieses PCs. Nach jedem Neuladen wieder nötig.
-        static void Beispiele(Fenster f) { f.installiert = new HashSet<string>(new[] { "Mozilla.Firefox", "VideoLAN.VLC", "7zip.7zip" }, StringComparer.OrdinalIgnoreCase); }
-        static void Bildschirm(Fenster f, Size s) { f.arbeitsflaeche = () => new Rect(-6000, 0, s.Width, s.Height); f.PasseFenster(false, true); }
+        // Sample instead of the programs of this PC. Needed again after every reload.
+        static void Samples(MainWindow f) { f.installed = new HashSet<string>(new[] { "Mozilla.Firefox", "VideoLAN.VLC", "7zip.7zip" }, StringComparer.OrdinalIgnoreCase); }
+        static void Screen(MainWindow f, Size s) { f.workArea = () => new Rect(-6000, 0, s.Width, s.Height); f.FitWindow(false, true); }
 
-        // Gespeichert wird in der Registry und in der Datei der portablen Art. Ein neues Fenster beginnt damit.
-        static void Merken(Fenster f)
+        // It is stored in the registry and in the file of the portable kind. A new window starts with it.
+        static void Remember(MainWindow f)
         {
-            var ort = Fenster.Einstellungen; var de = Sprache.Deutsch; var ordnerNeu = NeuerOrdner();
+            var location = MainWindow.Settings; var de = Localization.German; var newFolder = NewFolder();
             try
             {
-                foreach (var wo in new[] { ort, Merker.Vor + Path.Combine(ordnerNeu, "Einstellungen") })
+                foreach (var wo in new[] { location, ValueStore.Prepare + Path.Combine(newFolder, "Einstellungen") })
                 {
-                    Fenster.Einstellungen = wo; f.StelleGroesse(150, true); f.StelleZugang(true, true, true, true);
-                    Ist(Merker.Lies(wo, "Groesse") == "150" && Merker.Lies(wo, "Kontrast") == "an" && Merker.Lies(wo, "Animationen") == "aus" && Merker.Lies(wo, "Fokusrahmen") == "stark", "Wahl gespeichert: " + (Merker.InDatei(wo) ? "Datei" : "Registry"));
-                    Zugang.Ruhig = false; var neu = new Fenster(); Ist(neu.Stufe == 150 && Zugang.Ruhig && new[] { "#FFC8C8C8", "#FF4A4A4A" }.Contains(Farbton((Brush)neu.Resources["KnRand"]).ToString()) && (double)neu.Resources["FkD"] == 4 && ((ScaleTransform)neu.Resources["Zoom"]).ScaleX == 1.5, "neues Fenster beginnt mit der gespeicherten Wahl"); Ist(neu.Width <= SystemParameters.WorkArea.Width && neu.Height <= SystemParameters.WorkArea.Height, "neues Fenster passt auf den Bildschirm"); neu.Close(); Sprache.Deutsch = de; // ein neues Fenster liest auch die Sprache
-                    f.StelleGroesse(100, true); f.StelleZugang(false, false, false, true); Ist(Merker.Lies(wo, "Groesse") == "100" && Merker.Lies(wo, "Kontrast") == "aus" && Merker.Lies(wo, "Animationen") == "windows" && Merker.Lies(wo, "Fokusrahmen") == "normal", "Zurückstellen gespeichert");
+                    MainWindow.Settings = wo; f.SetSize(150, true); f.SetAccessibility(true, true, true, true);
+                    Is(ValueStore.Read(wo, "Groesse") == "150" && ValueStore.Read(wo, "Kontrast") == "an" && ValueStore.Read(wo, "Animationen") == "aus" && ValueStore.Read(wo, "Fokusrahmen") == "stark", "choice stored: " + (ValueStore.ToFile(wo) ? "Datei" : "Registry"));
+                    Accessibility.Calm = false; var fresh = new MainWindow(); Is(fresh.Level == 150 && Accessibility.Calm && new[] { "#FFC8C8C8", "#FF4A4A4A" }.Contains(Tint((Brush)fresh.Resources["BtnBorder"]).ToString()) && (double)fresh.Resources["FkD"] == 4 && ((ScaleTransform)fresh.Resources["Zoom"]).ScaleX == 1.5, "new window starts with the stored choice"); Is(fresh.Width <= SystemParameters.WorkArea.Width && fresh.Height <= SystemParameters.WorkArea.Height, "new window fits on the screen"); fresh.Close(); Localization.German = de; // a new window reads the language too
+                    f.SetSize(100, true); f.SetAccessibility(false, false, false, true); Is(ValueStore.Read(wo, "Groesse") == "100" && ValueStore.Read(wo, "Kontrast") == "aus" && ValueStore.Read(wo, "Animationen") == "windows" && ValueStore.Read(wo, "Fokusrahmen") == "normal", "resetting stored");
                 }
             }
-            finally { Fenster.Einstellungen = ort; Directory.Delete(ordnerNeu, true); }
-            // Ohne Animationen gehen auch Kurzinfo und Kontextmenü ohne Einblenden auf, sonst gilt Windows.
-            var bewegung = Fenster.Bewegung; f.StelleZugang(null, true, null, false); Ist(f.Resources[SystemParameters.ToolTipPopupAnimationKey] is PopupAnimation && (PopupAnimation)f.Resources[SystemParameters.ToolTipPopupAnimationKey] == PopupAnimation.None, "Kurzinfo ohne Einblenden"); Ist(!Fenster.BewegungVorgabe(), "ausgeschaltet heißt immer aus"); f.StelleZugang(null, false, null, false); Ist(!f.Resources.Contains(SystemParameters.ToolTipPopupAnimationKey) && Fenster.BewegungVorgabe() == SystemParameters.ClientAreaAnimation, "sonst wie Windows"); Fenster.Bewegung = bewegung;
+            finally { MainWindow.Settings = location; Directory.Delete(newFolder, true); }
+            // Without animations tooltip and context menu also open without fading, otherwise Windows decides.
+            var motion = MainWindow.Motion; f.SetAccessibility(null, true, null, false); Is(f.Resources[SystemParameters.ToolTipPopupAnimationKey] is PopupAnimation && (PopupAnimation)f.Resources[SystemParameters.ToolTipPopupAnimationKey] == PopupAnimation.None, "tooltip without fading in"); Is(!MainWindow.MotionDefault(), "switched off always means off"); f.SetAccessibility(null, false, null, false); Is(!f.Resources.Contains(SystemParameters.ToolTipPopupAnimationKey) && MainWindow.MotionDefault() == SystemParameters.ClientAreaAnimation, "otherwise like Windows"); MainWindow.Motion = motion;
         }
 
-        static void Kuerzelprobe(Fenster f)
+        static void ShortcutSample(MainWindow f)
         {
-            Bildschirm(f, new Size(2560, 1400)); f.Oeffne("Tweaks"); f.StelleGroesse(100, false); Pumpe(80); const ModifierKeys strg = ModifierKeys.Control;
-            Ist(Kuerzel(f, Key.OemPlus, strg) && f.Stufe == 110 && Steht(f, T("Size: 110%", "Größe: 110 %")), "Strg + Plus vergrößert und zeigt die Stufe"); Ist(Merker.Lies(Fenster.Einstellungen, "Groesse") == "110", "Kürzel speichert");
-            Ist(Kuerzel(f, Key.Subtract, strg) && Kuerzel(f, Key.OemMinus, strg) && f.Stufe == 90, "Strg + Minus verkleinert"); for (var i = 0; i < 12; i++) Kuerzel(f, Key.Add, strg); Ist(f.Stufe == 200, "bei 200 % ist Schluss"); Ist(Steht(f, T("Ctrl + 0 goes back to 100%", "Strg + 0 stellt 100 % ein")), "Meldung nennt den Weg zurück");
-            Ist(!Kuerzel(f, Key.OemPlus, ModifierKeys.None) && !Kuerzel(f, Key.D0, ModifierKeys.Control | ModifierKeys.Alt) && f.Stufe == 200, "ohne Strg und mit AltGr passiert nichts");
-            // Der Weg zurück geht auch, wenn gerade eine Nachfrage offen ist.
-            f.Oeffne("Programme"); Klick(f, T("Load profile", "Profil laden")); Pumpe(80); Ist(Kuerzel(f, Key.D0, strg) && f.Stufe == 100 && Raum(f) != f.Content, "Strg + 0 stellt 100 % ein, auch in einer Nachfrage"); f.Taste(Key.Escape, false); Pumpe(100);
-            Ist(((FrameworkElement)f.Content).LayoutTransform.Value.IsIdentity && Merker.Lies(Fenster.Einstellungen, "Groesse") == "100", "100 % ganz ohne Umrechnung");
-            f.Raddrehung(120); Ist(f.Stufe == 110, "Rad nach vorn vergrößert"); f.Raddrehung(-60); Ist(f.Stufe == 110, "halber Schritt wartet"); f.Raddrehung(-60); Ist(f.Stufe == 100, "zwei halbe Schritte zählen"); f.Raddrehung(-240); Ist(f.Stufe == 80, "schnelles Drehen: zwei Stufen"); f.StelleGroesse(100, true);
-            var echt = Zugang.Tasten; Zugang.Tasten = () => strg; try { var e = new MouseWheelEventArgs(Mouse.PrimaryDevice, 0, 120) { RoutedEvent = Mouse.PreviewMouseWheelEvent }; ((UIElement)f.Content).RaiseEvent(e); Ist(e.Handled && f.Stufe == 110, "Strg + Mausrad"); Zugang.Tasten = () => ModifierKeys.None; e = new MouseWheelEventArgs(Mouse.PrimaryDevice, 0, 120) { RoutedEvent = Mouse.PreviewMouseWheelEvent }; ((UIElement)f.Content).RaiseEvent(e); Ist(!e.Handled && f.Stufe == 110, "ohne Strg rollt das Rad nur"); } finally { Zugang.Tasten = echt; }
-            // Mit der Auswahl in den Einstellungen. Der Fokus bleibt dabei auf ihr.
-            f.Oeffne("Einstellungen"); Pumpe(50); foreach (var n in Zugang.Stufen.Reverse()) { var name = T(n + "%", n + " %"); Klick(f, name); Ist(f.Stufe == n && Fokus(f) == name, "in den Einstellungen gewählt: " + n + ", Fokus " + Fokus(f)); }
-            f.StelleGroesse(100, true); foreach (var x in new[] { T("High contrast", "Hoher Kontrast"), T("Always turn off animations", "Animationen immer ausschalten"), T("Strong focus frame", "Deutlicher Fokusrahmen") }) foreach (var an in new[] { true, false }) { Klick(f, x); Ist(Haken(f, x).IsChecked == an && Fokus(f) == x, "Schalter „" + x + "“ " + (an ? "an" : "aus") + ", Fokus " + Fokus(f)); if (an && x == T("Strong focus frame", "Deutlicher Fokusrahmen")) Ist((double)f.Resources["FkD"] == 4 && Farbton((Brush)f.Resources["Fk"]) == Farbton((Brush)f.Resources["Text"]), "deutlicher Fokusrahmen"); }
-            Fenster.Bewegung = () => false;
-            // F6 geht durch Menü, Seite und Auftrag und wieder zurück.
-            f.Oeffne("Tweaks"); Pumpe(80); Klick(f, T("Block location", "Standort sperren")); Pumpe(80); Func<string> wo = () => { var e = FocusManager.GetFocusedElement(f) as Visual; foreach (var b in Alle<Bereich>(f).Where(x => x.IsVisible)) if (e != null && b.IsAncestorOf(e)) return AutomationProperties.GetName(b); return T("Page", "Seite"); };
-            var weg = new List<string>(); for (var i = 0; i < 6; i++) { Ist(Kuerzel(f, Key.F6, ModifierKeys.None), "F6"); weg.Add(wo()); } Ist(string.Join("|", weg) == string.Join("|", Enumerable.Repeat(T("Queue|Menu|Page", "Auftrag|Menü|Seite"), 2)), "F6 geht reihum: " + string.Join("|", weg)); Kuerzel(f, Key.F6, ModifierKeys.Shift); Ist(wo() == T("Menu", "Menü"), "Umschalt + F6 geht zurück: " + wo()); Leere(f); Pumpe(100);
+            Screen(f, new Size(2560, 1400)); f.Open("Tweaks"); f.SetSize(100, false); Pump(80); const ModifierKeys ctrl = ModifierKeys.Control;
+            Is(ShortcutKeys(f, Key.OemPlus, ctrl) && f.Level == 110 && Stands(f, T("Size: 110%", "Größe: 110 %")), "Ctrl + plus enlarges and shows the step"); Is(ValueStore.Read(MainWindow.Settings, "Groesse") == "110", "shortcut stores");
+            Is(ShortcutKeys(f, Key.Subtract, ctrl) && ShortcutKeys(f, Key.OemMinus, ctrl) && f.Level == 90, "Ctrl + minus makes smaller"); for (var i = 0; i < 12; i++) ShortcutKeys(f, Key.Add, ctrl); Is(f.Level == 200, "200 % is the end"); Is(Stands(f, T("Ctrl + 0 goes back to 100%", "Strg + 0 stellt 100 % ein")), "message states the way back");
+            Is(!ShortcutKeys(f, Key.OemPlus, ModifierKeys.None) && !ShortcutKeys(f, Key.D0, ModifierKeys.Control | ModifierKeys.Alt) && f.Level == 200, "nothing happens without Ctrl and with AltGr");
+            // The way back also works while a confirmation is open.
+            f.Open("Programme"); Click(f, T("Load profile", "Profil laden")); Pump(80); Is(ShortcutKeys(f, Key.D0, ctrl) && f.Level == 100 && Room(f) != f.Content, "Ctrl + 0 sets 100 %, in a confirmation too"); f.OnKey(Key.Escape, false); Pump(100);
+            Is(((FrameworkElement)f.Content).LayoutTransform.Value.IsIdentity && ValueStore.Read(MainWindow.Settings, "Groesse") == "100", "100 % without any conversion");
+            f.WheelTurn(120); Is(f.Level == 110, "wheel forward enlarges"); f.WheelTurn(-60); Is(f.Level == 110, "half a step waits"); f.WheelTurn(-60); Is(f.Level == 100, "two half steps count"); f.WheelTurn(-240); Is(f.Level == 80, "fast turning: two steps"); f.SetSize(100, true);
+            var real = Accessibility.Keys; Accessibility.Keys = () => ctrl; try { var e = new MouseWheelEventArgs(Mouse.PrimaryDevice, 0, 120) { RoutedEvent = Mouse.PreviewMouseWheelEvent }; ((UIElement)f.Content).RaiseEvent(e); Is(e.Handled && f.Level == 110, "Ctrl + mouse wheel"); Accessibility.Keys = () => ModifierKeys.None; e = new MouseWheelEventArgs(Mouse.PrimaryDevice, 0, 120) { RoutedEvent = Mouse.PreviewMouseWheelEvent }; ((UIElement)f.Content).RaiseEvent(e); Is(!e.Handled && f.Level == 110, "without Ctrl the wheel only scrolls"); } finally { Accessibility.Keys = real; }
+            // With the choice in the settings. The focus stays on it.
+            f.Open("Einstellungen"); Pump(50); foreach (var n in Accessibility.Levels.Reverse()) { var name = T(n + "%", n + " %"); Click(f, name); Is(f.Level == n && Focus(f) == name, "chosen in the settings: " + n + ", focus " + Focus(f)); }
+            f.SetSize(100, true); foreach (var x in new[] { T("High contrast", "Hoher Kontrast"), T("Always turn off animations", "Animationen immer ausschalten"), T("Strong focus frame", "Deutlicher Fokusrahmen") }) foreach (var on in new[] { true, false }) { Click(f, x); Is(CheckBox(f, x).IsChecked == on && Focus(f) == x, "switch “" + x + "“ " + (on ? "on" : "off") + ", focus " + Focus(f)); if (on && x == T("Strong focus frame", "Deutlicher Fokusrahmen")) Is((double)f.Resources["FkD"] == 4 && Tint((Brush)f.Resources["Fk"]) == Tint((Brush)f.Resources["Text"]), "clear focus border"); }
+            MainWindow.Motion = () => false;
+            // F6 goes through menu, page and job and back again.
+            f.Open("Tweaks"); Pump(80); Click(f, T("Block location", "Standort sperren")); Pump(80); Func<string> wo = () => { var e = FocusManager.GetFocusedElement(f) as Visual; foreach (var b in All<Region>(f).Where(x => x.IsVisible)) if (e != null && b.IsAncestorOf(e)) return AutomationProperties.GetName(b); return T("Page", "Seite"); };
+            var gone = new List<string>(); for (var i = 0; i < 6; i++) { Is(ShortcutKeys(f, Key.F6, ModifierKeys.None), "F6"); gone.Add(wo()); } Is(string.Join("|", gone) == string.Join("|", Enumerable.Repeat(T("Queue|Menu|Page", "Auftrag|Menü|Seite"), 2)), "F6 goes around: " + string.Join("|", gone)); ShortcutKeys(f, Key.F6, ModifierKeys.Shift); Is(wo() == T("Menu", "Menü"), "Shift + F6 goes back: " + wo()); Clear(f); Pump(100);
         }
 
         [System.Runtime.InteropServices.DllImport("user32.dll")] static extern IntPtr SendMessageW(IntPtr f, int m, IntPtr w, IntPtr l);
-        // Windows wechselt das Kontrastdesign, während WUT offen ist. Die Meldung geht nur an das eigene Fenster, die Farben sind erfunden.
-        static void Farbwechsel(Window f)
+        // Windows changes the contrast theme while WUT is open. The message only goes to our own window, the colors are invented.
+        static void ColorChange(Window f)
         {
-            var echt = Zugang.Systemfarben; var h = new System.Windows.Interop.WindowInteropHelper(f).Handle; Func<string, Color> c = k => Farbton((Brush)f.Resources[k]); var vorher = c("Bg"); var w = Kontrastdesigns["Wüste"].Split(' ').Select(x => (Color)ColorConverter.ConvertFromString(x)).ToArray();
+            var real = Accessibility.SystemPalette; var h = new System.Windows.Interop.WindowInteropHelper(f).Handle; Func<string, Color> c = k => Tint((Brush)f.Resources[k]); var before = c("Bg"); var w = ContrastThemes["Desert"].Split(' ').Select(x => (Color)ColorConverter.ConvertFromString(x)).ToArray();
             try
             {
                 foreach (var m in new[] { 0x15, 0x1A, 0x31A })
                 {
-                    Zugang.Systemfarben = () => w; SendMessageW(h, m, IntPtr.Zero, IntPtr.Zero); Pumpe(150); Ist(c("Bg") == w[0] && c("Text") == w[1] && c("Ak") == w[2] && c("AufAk") == w[3], "Kontrastdesign im laufenden Betrieb übernommen, Meldung " + m.ToString("x"));
-                    var g = f as Fenster; if (g != null && m == 0x15) { g.Oeffne("Einstellungen"); Pumpe(50); var s = Haken(g, T("High contrast", "Hoher Kontrast")); Ist(s.IsChecked == true && !s.IsEnabled && Steht(g, T("A contrast theme is on in Windows", "In Windows ist ein Kontrastdesign an")), "Einstellungen erklären das Design von Windows"); }
-                    Zugang.Systemfarben = () => null; SendMessageW(h, m, IntPtr.Zero, IntPtr.Zero); Pumpe(150); Ist(c("Bg") == vorher, "eigene Farben zurück, Meldung " + m.ToString("x"));
+                    Accessibility.SystemPalette = () => w; SendMessageW(h, m, IntPtr.Zero, IntPtr.Zero); Pump(150); Is(c("Bg") == w[0] && c("Text") == w[1] && c("Accent") == w[2] && c("OnAccent") == w[3], "contrast theme taken over while running, message " + m.ToString("x"));
+                    var g = f as MainWindow; if (g != null && m == 0x15) { g.Open("Einstellungen"); Pump(50); var s = CheckBox(g, T("High contrast", "Hoher Kontrast")); Is(s.IsChecked == true && !s.IsEnabled && Stands(g, T("A contrast theme is on in Windows", "In Windows ist ein Kontrastdesign an")), "settings explain the theme of Windows"); }
+                    Accessibility.SystemPalette = () => null; SendMessageW(h, m, IntPtr.Zero, IntPtr.Zero); Pump(150); Is(c("Bg") == before, "own colors back, message " + m.ToString("x"));
                 }
             }
-            finally { Zugang.Systemfarben = echt; }
+            finally { Accessibility.SystemPalette = real; }
         }
 
-        // ---------- Namen und Tastatur ----------
-        // Jede Seite: Namen für Vorleseprogramme und ein ganzer Rundgang mit Tab, vor und zurück.
-        static void Rundgang(Fenster f)
+        // ---------- Names and keyboard ----------
+        // Every page: names for screen readers and a whole tour with Tab, forward and backward.
+        static void Tour(MainWindow f)
         {
-            Bildschirm(f, new Size(2560, 1400)); f.StelleGroesse(100, false); f.Width = 1240; f.Height = 800;
-            foreach (var n in f.SeitenNamen)
+            Screen(f, new Size(2560, 1400)); f.SetSize(100, false); f.Width = 1240; f.Height = 800;
+            foreach (var n in f.PageNames)
             {
-                f.Oeffne(n); Pumpe(50); Namen(f, n); Kreis(f, n, false); var h = Alle<TextBlock>(f).Where(x => x.IsVisible && AutomationProperties.GetHeadingLevel(x) == AutomationHeadingLevel.Level1).ToList(); Ist(h.Count == 1, "eine Hauptüberschrift auf " + n + ": " + h.Count);
+                f.Open(n); Pump(50); Names(f, n); Circle(f, n, false); var h = All<TextBlock>(f).Where(x => x.IsVisible && AutomationProperties.GetHeadingLevel(x) == AutomationHeadingLevel.Level1).ToList(); Is(h.Count == 1, "one main heading on " + n + ": " + h.Count);
             }
         }
-        // Die Meldung zum Kontonamen: Fokus bleibt im Feld, Leertaste schaltet, alles lesbar in jeder Größe und mit hohem Kontrast.
-        static void Kontofehler(Fenster f, Func<string, string> datei)
+        // The message about the account name: focus stays in the box, the space bar switches, everything readable in every size and with high contrast.
+        static void AccountErrors(MainWindow f, Func<string, string> file)
         {
-            var feld = Kontofeld(f); feld.Focus(); feld.Text = "Max%"; Pumpe(80); Ist(FocusManager.GetFocusedElement(f) == feld && feld.IsVisible, "Fokus bleibt beim Tippen im Feld"); Ist(AutomationProperties.GetIsRequiredForForm(feld) && AutomationProperties.GetHelpText(feld) != "", "Feld nennt den Fehler"); Namen(f, "Kontoname falsch");
-            foreach (var g in new[] { 80, 100, 150, 200 }) { Bildschirm(f, new Size(1366, 728)); f.StelleGroesse(g, false); f.Width = f.MinWidth; f.Height = f.MinHeight; Pumpe(80); Lesbar(f, "kontoname-" + g); Drin(f, "kontoname-" + g); Kontofeld(f).BringIntoView(); Pumpe(80); if (g == 200) KnipsGross(f, datei("kontoname-200")); }
-            Bildschirm(f, new Size(2560, 1400)); f.StelleGroesse(100, false); f.Width = 1240; f.Height = 800;
-            Pumpe(50); Textfarben(f, 4.5, "kontoname"); f.StelleZugang(true, null, null, false); Pumpe(50); Textfarben(f, 7, "kontoname-kontrast"); Kontofeld(f).BringIntoView(); Pumpe(80); KnipsGross(f, datei("kontrast-kontoname")); f.StelleZugang(false, null, null, false); Pumpe(50);
+            var field = AccountBox(f); field.Focus(); field.Text = "Max%"; Pump(80); Is(FocusManager.GetFocusedElement(f) == field && field.IsVisible, "focus stays in the box while typing"); Is(AutomationProperties.GetIsRequiredForForm(field) && AutomationProperties.GetHelpText(field) != "", "box states the error"); Names(f, "account name wrong");
+            foreach (var g in new[] { 80, 100, 150, 200 }) { Screen(f, new Size(1366, 728)); f.SetSize(g, false); f.Width = f.MinWidth; f.Height = f.MinHeight; Pump(80); Readable(f, "account-name-" + g); Inside(f, "kontoname-" + g); AccountBox(f).BringIntoView(); Pump(80); if (g == 200) CaptureLarge(f, file("kontoname-200")); }
+            Screen(f, new Size(2560, 1400)); f.SetSize(100, false); f.Width = 1240; f.Height = 800;
+            Pump(50); TextColors(f, 4.5, "kontoname"); f.SetAccessibility(true, null, null, false); Pump(50); TextColors(f, 7, "kontoname-kontrast"); AccountBox(f).BringIntoView(); Pump(80); CaptureLarge(f, file("kontrast-kontoname")); f.SetAccessibility(false, null, null, false); Pump(50);
         }
-        // Was gerade bedienbar ist: Nachfrage, Versionsmenü oder das ganze Fenster.
-        static FrameworkElement Raum(Fenster f)
+        // What can be used right now: confirmation, version menu or the whole window.
+        static FrameworkElement Room(MainWindow f)
         {
-            return Alle<Bereich>(f).FirstOrDefault(x => x.IsVisible && AutomationProperties.GetIsDialog(x)) ?? Alle<Bereich>(f).FirstOrDefault(x => x.IsVisible && UIElementAutomationPeer.CreatePeerForElement(x).GetAutomationControlType() == AutomationControlType.Menu) ?? (FrameworkElement)f.Content;
+            return All<Region>(f).FirstOrDefault(x => x.IsVisible && AutomationProperties.GetIsDialog(x)) ?? All<Region>(f).FirstOrDefault(x => x.IsVisible && UIElementAutomationPeer.CreatePeerForElement(x).GetAutomationControlType() == AutomationControlType.Menu) ?? (FrameworkElement)f.Content;
         }
-        static string Heisst(object o) { var e = o as FrameworkElement; if (e == null) return "nichts"; var p = UIElementAutomationPeer.CreatePeerForElement(e); return e.GetType().Name + " „" + (p == null ? "" : p.GetName()) + "“"; }
-        static List<Control> Ziele(DependencyObject wo) { return Alle<Control>(wo).Where(x => x.IsVisible && x.IsEnabled && x.Focusable && x.IsTabStop).ToList(); }
-        static void Kreis(Window f, string wo, bool nurHier)
+        static string IsNamed(object o) { var e = o as FrameworkElement; if (e == null) return "nichts"; var p = UIElementAutomationPeer.CreatePeerForElement(e); return e.GetType().Name + " „" + (p == null ? "" : p.GetName()) + "“"; }
+        static List<Control> Targets(DependencyObject wo) { return All<Control>(wo).Where(x => x.IsVisible && x.IsEnabled && x.Focusable && x.IsTabStop).ToList(); }
+        static void Circle(Window f, string wo, bool onlyHere)
         {
-            var g = f as Fenster; var raum = g == null ? (FrameworkElement)f.Content : Raum(g); var ziele = Ziele(raum); if (ziele.Count == 0) { Ist(raum.IsKeyboardFocusWithin || raum.IsAncestorOf(FocusManager.GetFocusedElement(f) as Visual ?? f), "Fokus ohne Knöpfe, " + wo); return; }
-            foreach (var richtung in new[] { FocusNavigationDirection.Next, FocusNavigationDirection.Previous })
+            var g = f as MainWindow; var room = g == null ? (FrameworkElement)f.Content : Room(g); var targets = Targets(room); if (targets.Count == 0) { Is(room.IsKeyboardFocusWithin || room.IsAncestorOf(FocusManager.GetFocusedElement(f) as Visual ?? f), "focus without buttons, " + wo); return; }
+            foreach (var direction in new[] { FocusNavigationDirection.Next, FocusNavigationDirection.Previous })
             {
-                ziele[0].Focus(); var gesehen = new List<IInputElement>(); var jetzt = FocusManager.GetFocusedElement(f);
-                while (jetzt != null && !gesehen.Contains(jetzt) && gesehen.Count < ziele.Count + 20) { gesehen.Add(jetzt); ((UIElement)jetzt).MoveFocus(new TraversalRequest(richtung)); jetzt = FocusManager.GetFocusedElement(f); }
-                var name = wo + (richtung == FocusNavigationDirection.Next ? ", Tab" : ", Umschalt + Tab"); var fehlt = ziele.Where(x => !gesehen.Contains(x)).ToList(); Ist(fehlt.Count == 0, "alles mit der Tastatur erreichbar, " + name + ": " + fehlt.Count + " von " + ziele.Count + " fehlen, z. B. " + string.Join(", ", fehlt.Take(3).Select(Heisst)));
-                Ist(jetzt == gesehen[0], "Rundgang schließt sich, keine Falle, " + name + ": " + Heisst(jetzt)); Ist(gesehen.All(x => ziele.Contains(x as Control)), "Fokus bleibt, wo er hingehört, " + name + ": " + string.Join(", ", gesehen.Where(x => !ziele.Contains(x as Control)).Take(3).Select(Heisst)));
-                foreach (Control x in gesehen.OfType<Control>()) Ist(x.FocusVisualStyle != null || x is TextBox, "sichtbarer Fokus, " + wo + ": " + Heisst(x));
-                if (richtung == FocusNavigationDirection.Next && gesehen.Count > 1 && !nurHier && g != null)
+                targets[0].Focus(); var seen = new List<IInputElement>(); var now = FocusManager.GetFocusedElement(f);
+                while (now != null && !seen.Contains(now) && seen.Count < targets.Count + 20) { seen.Add(now); ((UIElement)now).MoveFocus(new TraversalRequest(direction)); now = FocusManager.GetFocusedElement(f); }
+                var name = wo + (direction == FocusNavigationDirection.Next ? ", Tab" : ", Umschalt + Tab"); var missing = targets.Where(x => !seen.Contains(x)).ToList(); Is(missing.Count == 0, "everything reachable with the keyboard, " + name + ": " + missing.Count + " of " + targets.Count + " missing, e.g. " + string.Join(", ", missing.Take(3).Select(IsNamed)));
+                Is(now == seen[0], "tour closes, no trap, " + name + ": " + IsNamed(now)); Is(seen.All(x => targets.Contains(x as Control)), "focus stays where it belongs, " + name + ": " + string.Join(", ", seen.Where(x => !targets.Contains(x as Control)).Take(3).Select(IsNamed)));
+                foreach (Control x in seen.OfType<Control>()) Is(x.FocusVisualStyle != null || x is TextBox, "visible focus, " + wo + ": " + IsNamed(x));
+                if (direction == FocusNavigationDirection.Next && seen.Count > 1 && !onlyHere && g != null)
                 {
-                    // Erst das Menü, dann die Seite von oben nach unten, zuletzt der Auftrag.
-                    Func<IInputElement, int> teil = x => { var b = Alle<Bereich>(f).FirstOrDefault(y => y.IsVisible && y.IsAncestorOf((Visual)x)); return b == null ? 1 : AutomationProperties.GetName(b) == T("Menu", "Menü") ? 0 : 2; }; var t = gesehen.Select(teil).ToList(); Ist(t.SequenceEqual(t.OrderBy(x => x)), "Reihenfolge Menü, Seite, Auftrag, " + wo);
-                    var titel = Alle<TextBlock>(f).First(y => y.IsVisible && AutomationProperties.GetHeadingLevel(y) == AutomationHeadingLevel.Level1); var seite = Alle<ScrollViewer>(f).First(x => x.IsAncestorOf(titel)); var drin = (Visual)((ScrollViewer)seite).Content;
-                    var oben = gesehen.Where(x => x != seite && drin.IsAncestorOf((Visual)x)).Cast<FrameworkElement>().Select(x => new { x, r = x.TransformToAncestor(drin).TransformBounds(new Rect(x.RenderSize)) }).ToList(); for (var i = 1; i < oben.Count; i++) if (oben[i].r.Bottom < oben[i - 1].r.Top + 1) Ist(false, "von oben nach unten, " + wo + ": " + Heisst(oben[i].x) + " nach " + Heisst(oben[i - 1].x));
+                    // First the menu, then the page from top to bottom, the job last.
+                    Func<IInputElement, int> part = x => { var b = All<Region>(f).FirstOrDefault(y => y.IsVisible && y.IsAncestorOf((Visual)x)); return b == null ? 1 : AutomationProperties.GetName(b) == T("Menu", "Menü") ? 0 : 2; }; var t = seen.Select(part).ToList(); Is(t.SequenceEqual(t.OrderBy(x => x)), "order menu, page, job, " + wo);
+                    var title = All<TextBlock>(f).First(y => y.IsVisible && AutomationProperties.GetHeadingLevel(y) == AutomationHeadingLevel.Level1); var page = All<ScrollViewer>(f).First(x => x.IsAncestorOf(title)); var inside = (Visual)((ScrollViewer)page).Content;
+                    var top = seen.Where(x => x != page && inside.IsAncestorOf((Visual)x)).Cast<FrameworkElement>().Select(x => new { x, r = x.TransformToAncestor(inside).TransformBounds(new Rect(x.RenderSize)) }).ToList(); for (var i = 1; i < top.Count; i++) if (top[i].r.Bottom < top[i - 1].r.Top + 1) Is(false, "from top to bottom, " + wo + ": " + IsNamed(top[i].x) + " after " + IsNamed(top[i - 1].x));
                 }
             }
         }
 
-        // Der Baum, den Vorleseprogramme sehen: alles Bedienbare hat Namen, Rolle und Zustand, und nichts heißt gleich.
-        static void Namen(Window f, string wo)
+        // The tree that screen readers see: everything usable has name, role and state, and nothing has the same name.
+        static void Names(Window f, string wo)
         {
-            var p = UIElementAutomationPeer.CreatePeerForElement(f); var da = new Dictionary<string, int>(); var g = f as Fenster; var raum = g == null ? (FrameworkElement)f.Content : Raum(g); var zahl = 0;
-            Action<AutomationPeer> lauf = null; lauf = x =>
+            var p = UIElementAutomationPeer.CreatePeerForElement(f); var present = new Dictionary<string, int>(); var g = f as MainWindow; var room = g == null ? (FrameworkElement)f.Content : Room(g); var number = 0;
+            Action<AutomationPeer> run = null; run = x =>
             {
                 x.ResetChildrenCache(); foreach (var k in x.GetChildren() ?? new List<AutomationPeer>())
                 {
-                    var art = k.GetAutomationControlType(); if (art == AutomationControlType.ScrollBar || k.IsOffscreen() && !(k is ScrollViewerAutomationPeer) && !Im(raum, k)) continue; var e = k as UIElementAutomationPeer; var name = k.GetName();
-                    if (e == null || raum == f.Content || raum == e.Owner || raum.IsAncestorOf(e.Owner))
+                    var kind = k.GetAutomationControlType(); if (kind == AutomationControlType.ScrollBar || k.IsOffscreen() && !(k is ScrollViewerAutomationPeer) && !Inside(room, k)) continue; var e = k as UIElementAutomationPeer; var name = k.GetName();
+                    if (e == null || room == f.Content || room == e.Owner || room.IsAncestorOf(e.Owner))
                     {
-                        zahl++; var bedienbar = new[] { AutomationControlType.Button, AutomationControlType.CheckBox, AutomationControlType.RadioButton, AutomationControlType.Edit, AutomationControlType.ProgressBar, AutomationControlType.Image, AutomationControlType.Window, AutomationControlType.Menu, AutomationControlType.MenuItem, AutomationControlType.Group, AutomationControlType.Hyperlink, AutomationControlType.ComboBox, AutomationControlType.ListItem }.Contains(art);
-                        if (bedienbar) Ist(!string.IsNullOrWhiteSpace(name) && !name.StartsWith("System.") && !name.StartsWith("WinUtilityTools."), "Name für Vorleseprogramme, " + wo + ": " + art + " " + (e == null ? "" : e.Owner.GetType().Name) + " „" + name + "“");
-                        Ist(art != AutomationControlType.Custom, "bekannte Rolle, " + wo + ": " + name); if (k.IsKeyboardFocusable() && !string.IsNullOrEmpty(name) && !(k is ScrollViewerAutomationPeer)) { var b = e == null ? null : Alle<Bereich>(f).FirstOrDefault(y => y.IsAncestorOf(e.Owner as Visual)); var s = art + " „" + name + "“ in " + (b == null ? wo : AutomationProperties.GetName(b)); /* Menü und Seite nennt das Vorleseprogramm dazu, dort darf „Werkzeuge“ je einmal stehen. */ int n; da[s] = da.TryGetValue(s, out n) ? n + 1 : 1; }
-                        if (e != null && e.Owner is CheckBox) Ist(k.GetPattern(PatternInterface.Toggle) != null, "Zustand an oder aus, " + wo + ": " + name); if (e != null && (e.Owner is RadioButton || e.Owner is Seitenknopf)) Ist(k.GetPattern(PatternInterface.SelectionItem) != null, "Zustand ausgewählt, " + wo + ": " + name); if (e != null && e.Owner is Aufklapper) Ist(k.GetPattern(PatternInterface.ExpandCollapse) != null, "Zustand auf oder zu, " + wo + ": " + name);
+                        number++; var operable = new[] { AutomationControlType.Button, AutomationControlType.CheckBox, AutomationControlType.RadioButton, AutomationControlType.Edit, AutomationControlType.ProgressBar, AutomationControlType.Image, AutomationControlType.Window, AutomationControlType.Menu, AutomationControlType.MenuItem, AutomationControlType.Group, AutomationControlType.Hyperlink, AutomationControlType.ComboBox, AutomationControlType.ListItem }.Contains(kind);
+                        if (operable) Is(!string.IsNullOrWhiteSpace(name) && !name.StartsWith("System.") && !name.StartsWith("WinUtilityTools."), "name for screen readers, " + wo + ": " + kind + " " + (e == null ? "" : e.Owner.GetType().Name) + " „" + name + "“");
+                        Is(kind != AutomationControlType.Custom, "known role, " + wo + ": " + name); if (k.IsKeyboardFocusable() && !string.IsNullOrEmpty(name) && !(k is ScrollViewerAutomationPeer)) { var b = e == null ? null : All<Region>(f).FirstOrDefault(y => y.IsAncestorOf(e.Owner as Visual)); var s = kind + " „" + name + "“ in " + (b == null ? wo : AutomationProperties.GetName(b)); /* The screen reader adds menu and page, so "Tools" may occur once in each. */ int n; present[s] = present.TryGetValue(s, out n) ? n + 1 : 1; }
+                        if (e != null && e.Owner is CheckBox) Is(k.GetPattern(PatternInterface.Toggle) != null, "state on or off, " + wo + ": " + name); if (e != null && (e.Owner is RadioButton || e.Owner is NavButton)) Is(k.GetPattern(PatternInterface.SelectionItem) != null, "state selected, " + wo + ": " + name); if (e != null && e.Owner is Disclosure) Is(k.GetPattern(PatternInterface.ExpandCollapse) != null, "state open or closed, " + wo + ": " + name);
                     }
-                    lauf(k);
+                    run(k);
                 }
             };
-            lauf(p); Ist(zahl > 1, "Baum für Vorleseprogramme gefunden, " + wo); foreach (var d in da.Where(x => x.Value > 1)) Ist(false, "doppelter Name, " + wo + ": " + d.Key + " " + d.Value + "-mal");
-            // Was mit Tab erreichbar ist, muss auch in diesem Baum stehen.
-            foreach (var z in Ziele(raum).Where(x => !(x is ScrollViewer))) Ist(UIElementAutomationPeer.CreatePeerForElement(z) != null, "im Baum: " + z.GetType().Name + ", " + wo);
+            run(p); Is(number > 1, "tree for screen readers found, " + wo); foreach (var d in present.Where(x => x.Value > 1)) Is(false, "duplicate name, " + wo + ": " + d.Key + " " + d.Value + "-mal");
+            // What can be reached with Tab has to be in this tree too.
+            foreach (var z in Targets(room).Where(x => !(x is ScrollViewer))) Is(UIElementAutomationPeer.CreatePeerForElement(z) != null, "in the tree: " + z.GetType().Name + ", " + wo);
         }
-        static bool Im(FrameworkElement raum, AutomationPeer p) { var e = p as UIElementAutomationPeer; return e == null || raum == e.Owner || raum.IsAncestorOf(e.Owner) && ((UIElement)e.Owner).IsVisible; }
+        static bool Inside(FrameworkElement room, AutomationPeer p) { var e = p as UIElementAutomationPeer; return e == null || room == e.Owner || room.IsAncestorOf(e.Owner) && ((UIElement)e.Owner).IsVisible; }
 
-        // Öffnet jede Nachfrage und schließt sie mit Escape. Alles ist erfunden, nichts wird ausgeführt.
-        static void Dialoge(Fenster f, Action<string> pruefe)
+        // Opens every confirmation and closes it with Escape. Everything is invented, nothing is run.
+        static void Dialogs(MainWindow f, Action<string> check)
         {
-            Action<string, string, bool> auf = (knopf, n, zurueck) =>
+            Action<string, string, bool> up = (button, n, back) =>
             {
-                Klick(f, knopf); Pumpe(n == "aeltere" ? 400 : 120); var raum = Raum(f); var fokus = FocusManager.GetFocusedElement(f) as Visual; Ist(raum != f.Content, "offen: " + n); if (raum == f.Content) return; Ist(fokus != null && (fokus == raum || raum.IsAncestorOf(fokus)), "Fokus geht hinein: " + n + ", " + Heisst(fokus)); pruefe(n);
-                if (!zurueck) return; Ist(f.Taste(Key.Escape, false), "Escape schließt: " + n); Pumpe(120); Ist(Raum(f) == f.Content, "zu: " + n); Ist(Fokus(f) == knopf || AutomationName(f) == knopf, "Fokus zurück: " + n + ", " + Fokus(f) + " statt " + knopf);
+                Click(f, button); Pump(n == "aeltere" ? 400 : 120); var room = Room(f); var focus = FocusManager.GetFocusedElement(f) as Visual; Is(room != f.Content, "open: " + n); if (room == f.Content) return; Is(focus != null && (focus == room || room.IsAncestorOf(focus)), "focus goes in: " + n + ", " + IsNamed(focus)); check(n);
+                if (!back) return; Is(f.OnKey(Key.Escape, false), "Escape closes: " + n); Pump(120); Is(Room(f) == f.Content, "closed: " + n); Is(Focus(f) == button || AutomationName(f) == button, "focus back: " + n + ", " + Focus(f) + " instead of " + button);
             };
-            f.Oeffne("Tweaks"); Pumpe(50); foreach (var t in new[] { T("Block location", "Standort sperren"), T("Turn off activity history", "Aktivitätsverlauf ausschalten") }) Klick(f, t);
-            auf(T("Apply", "Anwenden"), "nachfrage", true); Klick(f, Paketknopf); Pumpe(80); auf(T("Save package", "Paket speichern"), "paket", true); for (var i = 0; i < 100 && Steht(f, T("added to the selection.", "in die Auswahl übernommen.")); i++) Pumpe(100); /* die kurze Meldung steht sonst noch vor dem Nächsten */ f.fuerPaket.K.Clear(); f.Oeffne("Tweaks"); Pumpe(50); Klick(f, T("2 changes queued", "2 Änderungen vorgemerkt")); Pumpe(80); KlickDetails(f, T("Block location", "Standort sperren")); Pumpe(80); Ist(Details(f, T("Block location", "Standort sperren")).IsChecked == true, "Details im Popup offen"); pruefe("popup"); f.Taste(Key.Escape, false); Pumpe(80); Leere(f); Pumpe(80);
-            f.Oeffne("Programme"); Pumpe(50); auf(T("Load profile", "Profil laden"), "profil", true); f.Oeffne("Werkzeuge"); Pumpe(50); auf(T("Check system files: Check", "Systemdateien prüfen: Prüfen"), "werkzeug", true);
-            f.Oeffne("Wiederherstellung"); Pumpe(50); if (Da(f, T("Create restore point", "Punkt erstellen"))) auf(T("Create restore point", "Punkt erstellen"), "punkt", true); auf(T("Restore Probe from 25-12-2026 01:02:03", "Probe vom 25-12-2026 01:02:03 laden"), "laden", true); auf(T("Delete Probe from 25-12-2026 01:02:03", "Probe vom 25-12-2026 01:02:03 löschen"), "loeschen", true);
-            f.Oeffne("Übersicht"); Pumpe(50); auf(T("Update now", "Jetzt aktualisieren"), "update", true); var version = Alle<Button>(f).Select(x => AutomationProperties.GetName(x)).First(x => x.StartsWith("WUT ")); auf(version, "menue", true); Klick(f, version); auf(T("Older version …", "Ältere Version …"), "aeltere", false); f.Taste(Key.Escape, false); Pumpe(150); Ist(Fokus(f) == version, "Fokus zurück auf der Version: " + Fokus(f));
-            f.isoZiel = () => @"C:\ISO\Win11_25H2_WUT.iso"; f.Oeffne("Windows-ISO"); Pumpe(50); auf(T("Create ISO", "ISO erstellen"), "iso", true); f.isoZiel = null;
-            var stand = f.isoStand; f.isoStand = null; f.holeKatalog = t => ProbeKatalog(); f.isoOrdner = () => @"C:\Windows"; f.Oeffne("Windows-ISO"); Pumpe(50); auf(T("Download Windows 11", "Windows 11 herunterladen"), "iso-laden", true); f.isoStand = stand;
-            f.Oeffne("Windows-ISO"); Pumpe(50); auf(T("Discard the Windows download", "Windows-Download verwerfen"), "iso-verwerfen", true);
-            using (var halt = new System.Threading.CancellationTokenSource()) { f.isoHalt = halt; f.Close(); Pumpe(150); Ist(f.IsVisible && Raum(f) != f.Content, "offen: iso-schliessen"); pruefe("iso-schliessen"); Ist(f.Taste(Key.Escape, false) && !halt.IsCancellationRequested, "Escape lädt weiter"); Pumpe(120); Ist(Raum(f) == f.Content, "zu: iso-schliessen"); f.isoHalt = null; }
-            using (var weiter = new System.Threading.ManualResetEvent(false))
+            f.Open("Tweaks"); Pump(50); foreach (var t in new[] { T("Block location", "Standort sperren"), T("Turn off activity history", "Aktivitätsverlauf ausschalten") }) Click(f, t);
+            up(T("Apply", "Anwenden"), "nachfrage", true); Click(f, PackageButton); Pump(80); up(T("Save package", "Paket speichern"), "paket", true); for (var i = 0; i < 100 && Stands(f, T("added to the selection.", "in die Auswahl übernommen.")); i++) Pump(100); /* the short message would otherwise still be there before the next one */ f.forPackage.K.Clear(); f.Open("Tweaks"); Pump(50); Click(f, T("2 changes queued", "2 Änderungen vorgemerkt")); Pump(80); ClickDetails(f, T("Block location", "Standort sperren")); Pump(80); Is(Details(f, T("Block location", "Standort sperren")).IsChecked == true, "details open in the popup"); check("popup"); f.OnKey(Key.Escape, false); Pump(80); Clear(f); Pump(80);
+            f.Open("Programme"); Pump(50); up(T("Load profile", "Profil laden"), "profil", true); f.Open("Werkzeuge"); Pump(50); up(T("Check system files: Check", "Systemdateien prüfen: Prüfen"), "werkzeug", true);
+            f.Open("Wiederherstellung"); Pump(50); if (Present(f, T("Create restore point", "Punkt erstellen"))) up(T("Create restore point", "Punkt erstellen"), "punkt", true); up(T("Restore Probe from 25-12-2026 01:02:03", "Probe vom 25-12-2026 01:02:03 laden"), "laden", true); up(T("Delete Probe from 25-12-2026 01:02:03", "Probe vom 25-12-2026 01:02:03 löschen"), "loeschen", true);
+            f.Open("Übersicht"); Pump(50); up(T("Update now", "Jetzt aktualisieren"), "update", true); var version = All<Button>(f).Select(x => AutomationProperties.GetName(x)).First(x => x.StartsWith("WUT ")); up(version, "menue", true); Click(f, version); up(T("Older version …", "Ältere Version …"), "aeltere", false); f.OnKey(Key.Escape, false); Pump(150); Is(Focus(f) == version, "focus back on the version: " + Focus(f));
+            f.isoTarget = () => @"C:\ISO\Win11_25H2_WUT.iso"; f.Open("Windows-ISO"); Pump(50); up(T("Create ISO", "ISO erstellen"), "iso", true); f.isoTarget = null;
+            var state = f.isoState; f.isoState = null; f.fetchCatalog = t => SampleCatalog(); f.isoFolder = () => @"C:\Windows"; f.Open("Windows-ISO"); Pump(50); up(T("Download Windows 11", "Windows 11 herunterladen"), "iso-laden", true); f.isoState = state;
+            f.Open("Windows-ISO"); Pump(50); up(T("Discard the Windows download", "Windows-Download verwerfen"), "iso-verwerfen", true);
+            using (var halted = new System.Threading.CancellationTokenSource()) { f.isoStop = halted; f.Close(); Pump(150); Is(f.IsVisible && Room(f) != f.Content, "open: iso-close"); check("iso-schliessen"); Is(f.OnKey(Key.Escape, false) && !halted.IsCancellationRequested, "Escape continues the download"); Pump(120); Is(Room(f) == f.Content, "closed: iso-close"); f.isoStop = null; }
+            using (var next = new System.Threading.ManualResetEvent(false))
             {
-                var t = f.Fuehre(new List<Posten> { new Posten { K = "x:1", Name = () => "Probe", Art = () => "Probe", Tun = z => { z("Probe"); weiter.WaitOne(20000); } }, new Posten { K = "x:2", Name = () => "Probe 2", Art = () => "Probe", Tun = z => { throw new InvalidOperationException("Probe 42."); } } }, false); Pumpe(150); Ist(!f.Taste(Key.Escape, false) && Raum(f) != f.Content, "Escape bricht eine laufende Änderung nicht ab"); pruefe("laeuft"); weiter.Set(); for (var i = 0; i < 100 && !Steht(f, "Probe 42."); i++) Pumpe(50); Pumpe(100); pruefe("ergebnis"); Klick(f, T("Close", "Schließen")); Pumpe(100);
+                var t = f.Run(new List<QueueItem> { new QueueItem { K = "x:1", Name = () => "Probe", Kind = () => "Probe", Action = z => { z("Probe"); next.WaitOne(20000); } }, new QueueItem { K = "x:2", Name = () => "Probe 2", Kind = () => "Probe", Action = z => { throw new InvalidOperationException("Probe 42."); } } }, false); Pump(150); Is(!f.OnKey(Key.Escape, false) && Room(f) != f.Content, "Escape does not cancel a running change"); check("laeuft"); next.Set(); for (var i = 0; i < 100 && !Stands(f, "Probe 42."); i++) Pump(50); Pump(100); check("ergebnis"); Click(f, T("Close", "Schließen")); Pump(100);
             }
-            for (var i = 0; i < 100 && !f.Bereit; i++) Pumpe(100); f.punkte = new List<Punkt> { new Punkt { Nummer = 2, Name = "Probe", Zeitpunkt = new DateTime(2026, 12, 25, 1, 2, 3) } }; f.OhneLadefehler(); Beispiele(f);
+            for (var i = 0; i < 100 && !f.Ready; i++) Pump(100); f.points = new List<RestorePoint> { new RestorePoint { Number = 2, Name = "Probe", CreatedAt = new DateTime(2026, 12, 25, 1, 2, 3) } }; f.WithoutLoadError(); Samples(f);
         }
-        static string AutomationName(Fenster f) { var e = FocusManager.GetFocusedElement(f) as UIElement; var p = e == null ? null : UIElementAutomationPeer.CreatePeerForElement(e); return p == null ? "" : p.GetName(); }
+        static string AutomationName(MainWindow f) { var e = FocusManager.GetFocusedElement(f) as UIElement; var p = e == null ? null : UIElementAutomationPeer.CreatePeerForElement(e); return p == null ? "" : p.GetName(); }
 
-        // ---------- Platz ----------
-        // Nichts Bedienbares ragt aus dem Fenster oder seitlich aus einer Rolle. Was unten heraussteht, muss sich hervorrollen lassen.
-        static void Drin(Fenster f, string wo)
+        // ---------- Space ----------
+        // Nothing usable sticks out of the window or sideways out of a scroller. What sticks out at the bottom has to be reachable by scrolling.
+        static void Inside(MainWindow f, string wo)
         {
-            var c = (FrameworkElement)f.Content; var raum = Raum(f);
-            foreach (var e in Alle<FrameworkElement>(raum).Where(x => x.IsVisible && x.ActualWidth > 0 && (x is ButtonBase || x is TextBox || x is ComboBox || x is ProgressBar || x is TextBlock && ((TextBlock)x).Text.Trim() != "") && !(x is RepeatButton)))
+            var c = (FrameworkElement)f.Content; var room = Room(f);
+            foreach (var e in All<FrameworkElement>(room).Where(x => x.IsVisible && x.ActualWidth > 0 && (x is ButtonBase || x is TextBox || x is ComboBox || x is ProgressBar || x is TextBlock && ((TextBlock)x).Text.Trim() != "") && !(x is RepeatButton)))
             {
-                FrameworkElement was = e; ScrollContentPresenter s = null; for (DependencyObject o = VisualTreeHelper.GetParent(e); o != null && o != c; o = VisualTreeHelper.GetParent(o)) if ((s = o as ScrollContentPresenter) != null) break;
-                if (s != null) { var r = e.TransformToAncestor(s).TransformBounds(new Rect(e.RenderSize)); if (r.Left < -1 || r.Right > s.ActualWidth + 1 || r.Top + s.VerticalOffset < -1 || r.Bottom + s.VerticalOffset > s.ExtentHeight + 1) if (gemeldet.Add("drin" + wo + Heisst(e))) Ist(false, "seitlich oder unten unerreichbar, " + wo + ": " + Heisst(e) + (e is TextBlock ? ((TextBlock)e).Text : "") + " " + r + " in " + s.ActualWidth); if (s.ActualHeight < 24 && s.ExtentHeight > s.ActualHeight + 1 && gemeldet.Add("flach" + wo)) Ist(false, "Rolle zu flach, " + wo + ": " + s.ActualHeight); was = s; }
-                var k = Ort(f, was); if ((k.Left < -1 || k.Top < -1 || k.Right > c.ActualWidth + 1 || k.Bottom > c.ActualHeight + 1) && gemeldet.Add("raus" + wo + Heisst(was))) Ist(false, "außerhalb des Fensters, " + wo + ": " + Heisst(was) + " " + k);
+                FrameworkElement what = e; ScrollContentPresenter s = null; for (DependencyObject o = VisualTreeHelper.GetParent(e); o != null && o != c; o = VisualTreeHelper.GetParent(o)) if ((s = o as ScrollContentPresenter) != null) break;
+                if (s != null) { var r = e.TransformToAncestor(s).TransformBounds(new Rect(e.RenderSize)); if (r.Left < -1 || r.Right > s.ActualWidth + 1 || r.Top + s.VerticalOffset < -1 || r.Bottom + s.VerticalOffset > s.ExtentHeight + 1) if (reported.Add("drin" + wo + IsNamed(e))) Is(false, "unreachable at the side or bottom, " + wo + ": " + IsNamed(e) + (e is TextBlock ? ((TextBlock)e).Text : "") + " " + r + " in " + s.ActualWidth); if (s.ActualHeight < 24 && s.ExtentHeight > s.ActualHeight + 1 && reported.Add("flach" + wo)) Is(false, "scroller too flat, " + wo + ": " + s.ActualHeight); what = s; }
+                var k = Location(f, what); if ((k.Left < -1 || k.Top < -1 || k.Right > c.ActualWidth + 1 || k.Bottom > c.ActualHeight + 1) && reported.Add("raus" + wo + IsNamed(what))) Is(false, "outside of the window, " + wo + ": " + IsNamed(what) + " " + k);
             }
         }
-        // Die Knöpfe einer Nachfrage liegen frei und lassen sich anklicken.
-        static void Knopfreihe(Fenster f, string wo)
+        // The buttons of a confirmation are uncovered and can be clicked.
+        static void ButtonRow(MainWindow f, string wo)
         {
-            var raum = Raum(f); if (raum == f.Content) return; var l = Alle<Button>(raum).Where(x => x.IsVisible && x.IsEnabled && !Hatrolle(x, raum)).ToList();
-            foreach (var b in l) { var r = Ort(f, b); Ist(Oben(f, new Point(r.Left + r.Width / 2, r.Top + r.Height / 2)) == b, "Knopf der Nachfrage sichtbar und anklickbar, " + wo + ": " + Heisst(b) + " " + r); }
-            Ist(l.Count > 0 || wo.EndsWith("menue"), "Nachfrage hat einen Knopf, " + wo);
+            var room = Room(f); if (room == f.Content) return; var l = All<Button>(room).Where(x => x.IsVisible && x.IsEnabled && !HasRole(x, room)).ToList();
+            foreach (var b in l) { var r = Location(f, b); Is(Top(f, new Point(r.Left + r.Width / 2, r.Top + r.Height / 2)) == b, "button of the confirmation visible and clickable, " + wo + ": " + IsNamed(b) + " " + r); }
+            Is(l.Count > 0 || wo.EndsWith("menue"), "confirmation has a button, " + wo);
         }
-        static bool Hatrolle(DependencyObject x, DependencyObject bis) { for (; x != null && x != bis; x = VisualTreeHelper.GetParent(x)) if (x is ScrollViewer) return true; return false; }
+        static bool HasRole(DependencyObject x, DependencyObject until) { for (; x != null && x != until; x = VisualTreeHelper.GetParent(x)) if (x is ScrollViewer) return true; return false; }
 
-        // Kurzinfo und Kontextmenü sind eigene Fenster und müssen die Größe selbst übernehmen.
-        static void Eigene(Fenster f, Func<string, string> datei)
+        // Tooltip and context menu are windows of their own and have to take over the size themselves.
+        static void Own(MainWindow f, Func<string, string> file)
         {
             foreach (var g in new[] { 80, 100, 200 })
             {
-                f.StelleGroesse(g, false); f.Oeffne("Programme"); Pumpe(80); var t = new ToolTip { Content = T("Check for updates", "Nach Updates suchen"), PlacementTarget = Suchknopf(f), IsOpen = true }; Pumpe(120); var b = Alle<Border>(t).First(); Ist(Math.Abs(b.LayoutTransform.Value.M11 - g / 100.0) < .001 && Farbton(b.Background) == Farbton((Brush)f.Resources["Hoch"]), "Kurzinfo in der Größe " + g + ": " + b.LayoutTransform.Value.M11); t.IsOpen = false;
-                var feld = Alle<TextBox>(f).First(x => x.IsVisible); var m = feld.ContextMenu; Ist(m != null, "Suchfeld mit eigenem Kontextmenü"); if (m == null) continue; m.PlacementTarget = feld; m.IsOpen = true; Pumpe(150); b = Alle<Border>(m).First(); Ist(Math.Abs(b.LayoutTransform.Value.M11 - g / 100.0) < .001 && Farbton(b.Background) == Farbton((Brush)f.Resources["Hoch"]), "Kontextmenü in der Größe " + g);
-                Ist(Alle<TextBlock>(m).Select(x => x.Text).SequenceEqual(new[] { T("Cut", "Ausschneiden"), T("Copy", "Kopieren"), T("Paste", "Einfügen"), T("Select all", "Alles auswählen") }), "Kontextmenü in der richtigen Sprache"); if (g == 200) { var r = new RenderTargetBitmap((int)m.ActualWidth, (int)m.ActualHeight, 96, 96, PixelFormats.Pbgra32); r.Render(m); Sichere(r, datei("kontextmenue")); } m.IsOpen = false; Pumpe(50);
+                f.SetSize(g, false); f.Open("Programme"); Pump(80); var t = new ToolTip { Content = T("Check for updates", "Nach Updates suchen"), PlacementTarget = SearchButton(f), IsOpen = true }; Pump(120); var b = All<Border>(t).First(); Is(Math.Abs(b.LayoutTransform.Value.M11 - g / 100.0) < .001 && Tint(b.Background) == Tint((Brush)f.Resources["Raised"]), "tooltip in the size " + g + ": " + b.LayoutTransform.Value.M11); t.IsOpen = false;
+                var field = All<TextBox>(f).First(x => x.IsVisible); var m = field.ContextMenu; Is(m != null, "search box with its own context menu"); if (m == null) continue; m.PlacementTarget = field; m.IsOpen = true; Pump(150); b = All<Border>(m).First(); Is(Math.Abs(b.LayoutTransform.Value.M11 - g / 100.0) < .001 && Tint(b.Background) == Tint((Brush)f.Resources["Raised"]), "context menu in the size " + g);
+                Is(All<TextBlock>(m).Select(x => x.Text).SequenceEqual(new[] { T("Cut", "Ausschneiden"), T("Copy", "Kopieren"), T("Paste", "Einfügen"), T("Select all", "Alles auswählen") }), "context menu in the right language"); if (g == 200) { var r = new RenderTargetBitmap((int)m.ActualWidth, (int)m.ActualHeight, 96, 96, PixelFormats.Pbgra32); r.Render(m); BackUp(r, file("kontextmenue")); } m.IsOpen = false; Pump(50);
             }
-            // Auch die aufgeklappte Auswahl ist ein eigenes Fenster.
-            var stand = f.isoStand; f.isoStand = null; f.holeKatalog = t => ProbeKatalog(); f.isoOrdner = () => @"C:\Windows";
+            // The expanded choice is a window of its own too.
+            var state = f.isoState; f.isoState = null; f.fetchCatalog = t => SampleCatalog(); f.isoFolder = () => @"C:\Windows";
             foreach (var g in new[] { 80, 100, 200 })
             {
-                f.StelleGroesse(g, false); f.Oeffne("Windows-ISO"); Pumpe(80); Klick(f, T("Download Windows 11", "Windows 11 herunterladen")); Pumpe(150); var l = Alle<ComboBox>(f).First(x => x.IsVisible); l.Focus(); l.IsDropDownOpen = true; Pumpe(200);
-                var e = (ComboBoxItem)l.ItemContainerGenerator.ContainerFromIndex(l.SelectedIndex); Ist(e != null && e.IsVisible, "Auswahl aufgeklappt, " + g); if (e != null) { var hoch = e.PointToScreen(new Point(0, e.ActualHeight)).Y - e.PointToScreen(new Point()).Y; var soll = l.PointToScreen(new Point(0, e.ActualHeight)).Y - l.PointToScreen(new Point()).Y; Ist(Math.Abs(hoch - soll) < 1.5, "Auswahl in der Größe " + g + ": " + hoch + " statt " + soll); DependencyObject w = e; while (VisualTreeHelper.GetParent(w) != null) w = VisualTreeHelper.GetParent(w); var liste = (FrameworkElement)w; if (g != 80) { var r = new RenderTargetBitmap((int)liste.ActualWidth, (int)liste.ActualHeight, 96, 96, PixelFormats.Pbgra32); r.Render(liste); Sichere(r, datei("auswahl-" + g)); } }
-                Ist(f.Taste(Key.Escape, false) && !l.IsDropDownOpen, "Escape schließt die Auswahl"); Pumpe(80); f.Taste(Key.Escape, false); Pumpe(120);
+                f.SetSize(g, false); f.Open("Windows-ISO"); Pump(80); Click(f, T("Download Windows 11", "Windows 11 herunterladen")); Pump(150); var l = All<ComboBox>(f).First(x => x.IsVisible); l.Focus(); l.IsDropDownOpen = true; Pump(200);
+                var e = (ComboBoxItem)l.ItemContainerGenerator.ContainerFromIndex(l.SelectedIndex); Is(e != null && e.IsVisible, "choice expanded, " + g); if (e != null) { var high = e.PointToScreen(new Point(0, e.ActualHeight)).Y - e.PointToScreen(new Point()).Y; var expected = l.PointToScreen(new Point(0, e.ActualHeight)).Y - l.PointToScreen(new Point()).Y; Is(Math.Abs(high - expected) < 1.5, "choice in the size " + g + ": " + high + " instead of " + expected); DependencyObject w = e; while (VisualTreeHelper.GetParent(w) != null) w = VisualTreeHelper.GetParent(w); var list = (FrameworkElement)w; if (g != 80) { var r = new RenderTargetBitmap((int)list.ActualWidth, (int)list.ActualHeight, 96, 96, PixelFormats.Pbgra32); r.Render(list); BackUp(r, file("auswahl-" + g)); } }
+                Is(f.OnKey(Key.Escape, false) && !l.IsDropDownOpen, "Escape closes the choice"); Pump(80); f.OnKey(Key.Escape, false); Pump(120);
             }
-            f.isoStand = stand; f.StelleGroesse(100, false);
+            f.isoState = state; f.SetSize(100, false);
         }
-        // Rahmen bleiben in jeder Größe scharf.
-        static void Scharf(Fenster f)
+        // Borders stay sharp in every size.
+        static void Sharp(MainWindow f)
         {
-            Bildschirm(f, new Size(2560, 1400)); f.Oeffne("Wiederherstellung");
-            foreach (var g in Zugang.Stufen)
+            Screen(f, new Size(2560, 1400)); f.Open("Wiederherstellung");
+            foreach (var g in Accessibility.Levels)
             {
-                f.StelleGroesse(g, false); f.Width = 1240 * Math.Max(1, g / 100.0); f.Height = 800 * Math.Max(1, g / 100.0); Pumpe(120); var bild = Rendere(f); var k = Alle<Button>(f).First(x => x.IsVisible && AutomationProperties.GetName(x) == T("Delete Probe from 25-12-2026 01:02:03", "Probe vom 25-12-2026 01:02:03 löschen"));
-                var r = k.TransformToAncestor(f).TransformBounds(new Rect(k.RenderSize)); var o = ((Visual)f.Content).TransformToAncestor(f).Transform(new Point()); r.Offset(-o.X, -o.Y); var y = (int)(r.Top + r.Height / 2); var reihe = new List<string>(); for (var x = (int)Math.Round(r.Left) - 4; x < (int)Math.Round(r.Left) + 6; x++) { var p = new byte[4]; bild.CopyPixels(new Int32Rect(x, y, 1, 1), p, 4, 0); reihe.Add(p[2].ToString("x2") + p[1].ToString("x2") + p[0].ToString("x2")); }
-                var rand = Farbton((Brush)f.Resources["KnRand"]).ToString().Substring(3).ToLower(); var aussen = reihe[0]; var innen = reihe.Last(); var i = reihe.FindIndex(x => x != aussen); var misch = reihe.Count(x => x != aussen && x != innen && x != rand); var voll = reihe.Count(x => x == rand);
-                // Die Linie beginnt genau auf einem Pixel. Zwischenstufen (125 %) laufen innen in höchstens einem Pixel aus, unter 100 % ist sie ein Pixel breit und etwas schwächer.
-                Ist(i >= 3 && i <= 5 && (g < 100 ? voll == 0 && misch == 1 : reihe[i] == rand && voll == g / 100 && misch <= (g % 100 == 0 ? 0 : 1)), "scharfer Rahmen bei " + g + " %: " + string.Join(" ", reihe) + ", Rahmen " + rand);
+                f.SetSize(g, false); f.Width = 1240 * Math.Max(1, g / 100.0); f.Height = 800 * Math.Max(1, g / 100.0); Pump(120); var image = Render(f); var k = All<Button>(f).First(x => x.IsVisible && AutomationProperties.GetName(x) == T("Delete Probe from 25-12-2026 01:02:03", "Probe vom 25-12-2026 01:02:03 löschen"));
+                var r = k.TransformToAncestor(f).TransformBounds(new Rect(k.RenderSize)); var o = ((Visual)f.Content).TransformToAncestor(f).Transform(new Point()); r.Offset(-o.X, -o.Y); var y = (int)(r.Top + r.Height / 2); var row = new List<string>(); for (var x = (int)Math.Round(r.Left) - 4; x < (int)Math.Round(r.Left) + 6; x++) { var p = new byte[4]; image.CopyPixels(new Int32Rect(x, y, 1, 1), p, 4, 0); row.Add(p[2].ToString("x2") + p[1].ToString("x2") + p[0].ToString("x2")); }
+                var border = Tint((Brush)f.Resources["BtnBorder"]).ToString().Substring(3).ToLower(); var outside = row[0]; var inside = row.Last(); var i = row.FindIndex(x => x != outside); var mix = row.Count(x => x != outside && x != inside && x != border); var full = row.Count(x => x == border);
+                // The line starts exactly on a pixel. Steps in between (125 %) fade out inwards within at most one pixel, below 100 % it is one pixel wide and slightly fainter.
+                Is(i >= 3 && i <= 5 && (g < 100 ? full == 0 && mix == 1 : row[i] == border && full == g / 100 && mix <= (g % 100 == 0 ? 0 : 1)), "sharp border at " + g + " %: " + string.Join(" ", row) + ", border " + border);
             }
-            f.StelleGroesse(100, false); f.Width = 1240; f.Height = 800;
+            f.SetSize(100, false); f.Width = 1240; f.Height = 800;
         }
 
-        // ---------- Farben, wie sie wirklich dastehen ----------
-        static void Textfarben(Fenster f, double soll, string wo) { Textfarben((FrameworkElement)Raum(f), f.Background, soll, wo); }
-        static void Textfarben(FrameworkElement raum, Brush grundFenster, double soll, string wo)
+        // ---------- Colors as they are really there ----------
+        static void TextColors(MainWindow f, double expected, string wo) { TextColors((FrameworkElement)Room(f), f.Background, expected, wo); }
+        static void TextColors(FrameworkElement room, Brush reasonWindow, double expected, string wo)
         {
-            raum.UpdateLayout();
-            foreach (var e in Alle<FrameworkElement>(raum).Where(x => x.IsVisible && x.IsEnabled && x.ActualWidth > 0))
+            room.UpdateLayout();
+            foreach (var e in All<FrameworkElement>(room).Where(x => x.IsVisible && x.IsEnabled && x.ActualWidth > 0))
             {
-                var t = e as TextBlock; var pfad = e as System.Windows.Shapes.Path; if (t == null && pfad == null || t != null && t.Text.Trim() == "") continue; var farbe = (t != null ? t.Foreground : pfad.StrokeThickness > 0 && pfad.Stroke != null ? pfad.Stroke : pfad.Fill) as SolidColorBrush; if (farbe == null) continue;
-                double deckt = 1; Color? grund = null; for (DependencyObject o = e; o != null; o = VisualTreeHelper.GetParent(o)) { var u = o as UIElement; if (u != null && grund == null) deckt *= u.Opacity; var b = (o is Border ? ((Border)o).Background : o is Panel ? ((Panel)o).Background : null) as SolidColorBrush; if (b != null && b.Color.A == 255 && b.Opacity == 1) { grund = b.Color; break; } }
-                var g = grund ?? Farbton(grundFenster); var v = farbe.Color; if (deckt < 1) v = Color.FromRgb((byte)(v.R * deckt + g.R * (1 - deckt)), (byte)(v.G * deckt + g.G * (1 - deckt)), (byte)(v.B * deckt + g.B * (1 - deckt)));
-                var w = Zugang.Kontrast(v, g); var s = t == null ? 3 : t is StummerText ? 4.5 : soll; Ist(w >= s, "Kontrast im Fenster, " + wo + ": " + (t == null ? "Zeichen" : "„" + t.Text + "“") + " " + v + " auf " + g + " " + w.ToString("0.00"));
+                var t = e as TextBlock; var path = e as System.Windows.Shapes.Path; if (t == null && path == null || t != null && t.Text.Trim() == "") continue; var color = (t != null ? t.Foreground : path.StrokeThickness > 0 && path.Stroke != null ? path.Stroke : path.Fill) as SolidColorBrush; if (color == null) continue;
+                double covers = 1; Color? reason = null; for (DependencyObject o = e; o != null; o = VisualTreeHelper.GetParent(o)) { var u = o as UIElement; if (u != null && reason == null) covers *= u.Opacity; var b = (o is Border ? ((Border)o).Background : o is Panel ? ((Panel)o).Background : null) as SolidColorBrush; if (b != null && b.Color.A == 255 && b.Opacity == 1) { reason = b.Color; break; } }
+                var g = reason ?? Tint(reasonWindow); var v = color.Color; if (covers < 1) v = Color.FromRgb((byte)(v.R * covers + g.R * (1 - covers)), (byte)(v.G * covers + g.G * (1 - covers)), (byte)(v.B * covers + g.B * (1 - covers)));
+                var w = Accessibility.Contrast(v, g); var s = t == null ? 3 : t is SilentText ? 4.5 : expected; Is(w >= s, "contrast in the window, " + wo + ": " + (t == null ? "Zeichen" : "„" + t.Text + "“") + " " + v + " on " + g + " " + w.ToString("0.00"));
             }
         }
 
-        static RenderTargetBitmap Rendere(Window f)
+        static RenderTargetBitmap Render(Window f)
         {
             var c = (FrameworkElement)f.Content; var s = c.LayoutTransform.Value.M11; int b = (int)Math.Round(c.ActualWidth * s), h = (int)Math.Round(c.ActualHeight * s); var r = new RenderTargetBitmap(b, h, 96, 96, PixelFormats.Pbgra32); var d = new DrawingVisual(); using (var z = d.RenderOpen()) z.DrawRectangle(f.Background, null, new Rect(0, 0, b, h)); r.Render(d); r.Render(c); return r;
         }
-        static void Sichere(BitmapSource b, string datei) { var p = new PngBitmapEncoder(); p.Frames.Add(BitmapFrame.Create(b)); using (var s = File.Create(datei)) p.Save(s); }
-        static void KnipsGross(Window f, string datei) { Sichere(Rendere(f), datei); }
+        static void BackUp(BitmapSource b, string file) { var p = new PngBitmapEncoder(); p.Frames.Add(BitmapFrame.Create(b)); using (var s = File.Create(file)) p.Save(s); }
+        static void CaptureLarge(Window f, string file) { BackUp(Render(f), file); }
 
-        // Das Setup: Namen, Tastatur, Farben und Fokus auf der Seite, die gerade offen ist.
-        static void Setupzugang(SetupFenster f, string wo)
+        // The setup: names, keyboard, colors and focus on the page that is open.
+        static void SetupAccessibility(SetupWindow f, string wo)
         {
-            Namen(f, "setup-" + wo); Kreis(f, "setup-" + wo, true); Textfarben((FrameworkElement)f.Content, f.Background, 4.5, "setup-" + wo); var h = Alle<TextBlock>(f).Count(x => x.IsVisible && AutomationProperties.GetHeadingLevel(x) == AutomationHeadingLevel.Level1); Ist(h == 1, "eine Überschrift im Setup, " + wo + ": " + h);
+            Names(f, "setup-" + wo); Circle(f, "setup-" + wo, true); TextColors((FrameworkElement)f.Content, f.Background, 4.5, "setup-" + wo); var h = All<TextBlock>(f).Count(x => x.IsVisible && AutomationProperties.GetHeadingLevel(x) == AutomationHeadingLevel.Level1); Is(h == 1, "one heading in the setup, " + wo + ": " + h);
         }
     }
 }

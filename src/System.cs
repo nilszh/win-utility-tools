@@ -1,4 +1,4 @@
-// Zugriff auf Programme, Apps, Speicherplatz und Hardware dieses PCs.
+// Access to programs, apps, disk space and hardware of this PC.
 using System;
 using System.Collections.Generic;
 using System.Drawing;
@@ -16,135 +16,135 @@ using Microsoft.Win32;
 
 namespace WinUtilityTools
 {
-    public class ProgrammUpdate { public string Id, Name, Alt, Neu; }
+    public class AppUpdate { public string Id, Name, Old, New; }
 
     public static class Winget
     {
         internal static string Exe = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Microsoft\WindowsApps\winget.exe");
-        const string Still = " --accept-source-agreements --disable-interactivity";
-        // Kennungen wie 9MV0B5HZVK9Z und XPDCJ80KGNRVSS stehen im Microsoft Store.
-        internal static string Quelle(string id) { return Regex.IsMatch(id, "^(9[A-Z0-9]{11}|XP[A-Z0-9]{12})$") ? "msstore" : "winget"; }
-        public static bool Da { get { return File.Exists(Exe); } }
-        static readonly Regex IdMuster = new Regex(@"^[A-Za-z0-9][A-Za-z0-9.+_-]*\z");
-        public static bool Gueltig(string id) { return IdMuster.IsMatch(id); }
+        const string Silent = " --accept-source-agreements --disable-interactivity";
+        // Identifiers such as 9MV0B5HZVK9Z and XPDCJ80KGNRVSS are in the Microsoft Store.
+        internal static string Source(string id) { return Regex.IsMatch(id, "^(9[A-Z0-9]{11}|XP[A-Z0-9]{12})$") ? "msstore" : "winget"; }
+        public static bool Present { get { return File.Exists(Exe); } }
+        static readonly Regex IdPattern = new Regex(@"^[A-Za-z0-9][A-Za-z0-9.+_-]*\z");
+        public static bool Valid(string id) { return IdPattern.IsMatch(id); }
 
-        // Schon aktuell und schon installiert sind kein Fehler.
-        internal static readonly int[] Fertig = { 0, unchecked((int)0x8A15002B), unchecked((int)0x8A150061) };
-        internal const int NeustartFehlt = unchecked((int)0x8A150109); // installiert, ein Neustart schließt es ab
+        // Already up to date and already installed are not errors.
+        internal static readonly int[] Done = { 0, unchecked((int)0x8A15002B), unchecked((int)0x8A150061) };
+        internal const int RestartPending = unchecked((int)0x8A150109); // installed, a restart completes it
 
-        internal const int NurOhneRechte = unchecked((int)0x8A150056); // der Installer verweigert Administratorrechte, zum Beispiel Spotify
+        internal const int UnelevatedOnly = unchecked((int)0x8A150056); // the installer refuses administrator rights, Spotify for example
 
-        // Diese Befehle ruft WUT auf, und dieselben stehen im Installationspaket.
-        static string Argumente(string a, string quelle) { return a + Still + (quelle == null ? "" : " --source " + quelle); }
-        static string Befehl(string a, string id) { if (!Gueltig(id)) throw new ArgumentException(Sprache.T("Invalid ID: ", "Ungültige Kennung: ") + id); return a + " --id " + id + " --exact"; }
-        const string Neu = "install --accept-package-agreements";
-        internal static string Installation(string id) { return Argumente(Befehl(Neu, id) + " --silent", Quelle(id)); }
-        internal static string Suche(string id) { return Argumente(Befehl("list", id), Quelle(id)); }
+        // WUT calls these commands, and the same ones are in the install package.
+        static string Arguments(string a, string source) { return a + Silent + (source == null ? "" : " --source " + source); }
+        static string Command(string a, string id) { if (!Valid(id)) throw new ArgumentException(Localization.T("Invalid ID: ", "Ungültige Kennung: ") + id); return a + " --id " + id + " --exact"; }
+        const string Fresh = "install --accept-package-agreements";
+        internal static string Installation(string id) { return Arguments(Command(Fresh, id) + " --silent", Source(id)); }
+        internal static string Search(string id) { return Arguments(Command("list", id), Source(id)); }
 
-        static Lauf Rufe(string a, string quelle, Action<string> zeile, Action<System.Diagnostics.Process> gestartet = null, Func<bool> halt = null)
+        static RunResult Invoke(string a, string source, Action<string> row, Action<System.Diagnostics.Process> started = null, Func<bool> halted = null)
         {
-            if (!Da) throw new Meldung("WinGet is missing. You can repair it under “Tools”.", "WinGet fehlt. Unter „Werkzeuge“ kannst du es reparieren.");
-            var r = Ausfuehrer.Starte(Exe, Argumente(a, quelle), zeile, halt, gestartet);
-            return r.Code == NurOhneRechte ? OhneAdmin(Argumente(a, quelle), r, zeile) : r;
+            if (!Present) throw new UserError("WinGet is missing. You can repair it under “Tools”.", "WinGet fehlt. Unter „Werkzeuge“ kannst du es reparieren.");
+            var r = Runner.Start(Exe, Arguments(a, source), row, halted, started);
+            return r.Code == UnelevatedOnly ? WithoutAdmin(Arguments(a, source), r, row) : r;
         }
 
-        // WUT läuft immer mit Administratorrechten, und WinGet gibt sie nicht selbst ab. Deshalb derselbe Befehl noch genau einmal ohne sie. Es zählt dann dieses Ergebnis.
-        internal static Func<string, string, Action<string>, int, OhneRechte.Ergebnis> ohneRechte = OhneRechte.Starte; // Tests setzen hier etwas anderes ein.
-        internal static Func<bool> anderesKonto = () => Konto.Abweichend;
-        static Lauf OhneAdmin(string argumente, Lauf erster, Action<string> zeile)
+        // WUT always runs with administrator rights, and WinGet does not give them up itself. So the same command exactly once more without them. That result then counts.
+        internal static Func<string, string, Action<string>, int, Unelevated.LaunchResult> unelevated = Unelevated.Start; // Tests put something else in here.
+        internal static Func<bool> otherAccount = () => Account.Different;
+        static RunResult WithoutAdmin(string arguments, RunResult first, Action<string> row)
         {
-            Protokoll.Schreib(erster.Text); var text = Sprache.T("This program doesn't allow administrator rights. WinGet starts again without them …", "Dieses Programm erlaubt keine Administratorrechte. WinGet startet noch einmal ohne …");
-            Protokoll.Schreib(text); if (zeile != null) zeile(text);
-            OhneRechte.Ergebnis e;
-            try { e = anderesKonto() ? new OhneRechte.Ergebnis { Grund = "account" } : ohneRechte(Exe, argumente, zeile, 10); }
-            catch (System.ComponentModel.Win32Exception x) { throw new Meldung("This program doesn't allow administrator rights, and WinGet could not be started without them: " + x.Message, "Dieses Programm erlaubt keine Administratorrechte, und ohne sie ließ sich WinGet nicht starten: " + x.Message); }
-            if (e.Grund == "account") throw new Meldung("This program doesn't allow administrator rights and would end up in the wrong account, because WUT is running under a different one than you signed in with. Nothing was installed. Sign in with an administrator account and start WUT there.", "Dieses Programm erlaubt keine Administratorrechte und würde im falschen Konto landen, denn WUT läuft unter einem anderen als dem angemeldeten. Es wurde nichts installiert. Melde dich mit einem Administratorkonto an und starte WUT dort.");
-            if (e.Grund == "elevated") throw new Meldung("This program doesn't allow administrator rights, but Windows gives them to every program here. Either User Account Control (UAC) is turned off, or this is the built-in Administrator account. Turn UAC on and restart the PC, or use a different account.", "Dieses Programm erlaubt keine Administratorrechte, aber Windows gibt sie hier jedem Programm. Entweder ist die Benutzerkontensteuerung (UAC) ausgeschaltet, oder das ist das eingebaute Administratorkonto. Schalte UAC ein und starte den PC neu, oder nimm ein anderes Konto.");
-            if (e.Grund != null) throw new Meldung("This program doesn't allow administrator rights. To start it without them, WUT needs the Windows desktop, and that isn't running. Sign in to Windows normally and try again.", "Dieses Programm erlaubt keine Administratorrechte. Um es ohne sie zu starten, braucht WUT den Windows-Desktop, und der läuft nicht. Melde dich normal bei Windows an und versuch es noch einmal.");
-            Protokoll.Schreib(Sprache.T("End: code ", "Ende: Code ") + e.Code);
-            return new Lauf { Code = e.Code, Text = e.Text };
+            Log.Write(first.Text); var text = Localization.T("This program doesn't allow administrator rights. WinGet starts again without them …", "Dieses Programm erlaubt keine Administratorrechte. WinGet startet noch einmal ohne …");
+            Log.Write(text); if (row != null) row(text);
+            Unelevated.LaunchResult e;
+            try { e = otherAccount() ? new Unelevated.LaunchResult { Reason = "account" } : unelevated(Exe, arguments, row, 10); }
+            catch (System.ComponentModel.Win32Exception x) { throw new UserError("This program doesn't allow administrator rights, and WinGet could not be started without them: " + x.Message, "Dieses Programm erlaubt keine Administratorrechte, und ohne sie ließ sich WinGet nicht starten: " + x.Message); }
+            if (e.Reason == "account") throw new UserError("This program doesn't allow administrator rights and would end up in the wrong account, because WUT is running under a different one than you signed in with. Nothing was installed. Sign in with an administrator account and start WUT there.", "Dieses Programm erlaubt keine Administratorrechte und würde im falschen Konto landen, denn WUT läuft unter einem anderen als dem angemeldeten. Es wurde nichts installiert. Melde dich mit einem Administratorkonto an und starte WUT dort.");
+            if (e.Reason == "elevated") throw new UserError("This program doesn't allow administrator rights, but Windows gives them to every program here. Either User Account Control (UAC) is turned off, or this is the built-in Administrator account. Turn UAC on and restart the PC, or use a different account.", "Dieses Programm erlaubt keine Administratorrechte, aber Windows gibt sie hier jedem Programm. Entweder ist die Benutzerkontensteuerung (UAC) ausgeschaltet, oder das ist das eingebaute Administratorkonto. Schalte UAC ein und starte den PC neu, oder nimm ein anderes Konto.");
+            if (e.Reason != null) throw new UserError("This program doesn't allow administrator rights. To start it without them, WUT needs the Windows desktop, and that isn't running. Sign in to Windows normally and try again.", "Dieses Programm erlaubt keine Administratorrechte. Um es ohne sie zu starten, braucht WUT den Windows-Desktop, und der läuft nicht. Melde dich normal bei Windows an und versuch es noch einmal.");
+            Log.Write(Localization.T("End: code ", "Ende: Code ") + e.Code);
+            return new RunResult { Code = e.Code, Text = e.Text };
         }
 
-        public static HashSet<string> Installiert()
+        public static HashSet<string> Installed()
         {
             HashSet<string> l = null;
-            // Jeder Versuch bekommt eine neue Datei: Verschwindet der Ordner zwischendurch, legt ihn der nächste wieder an.
-            Geduldig(() => Exportiere(out l, null), r => l != null || r.Code == NichtGefunden, QuelleErneuern, System.Threading.Thread.Sleep);
+            // Every attempt gets a new file: if the folder disappears in between, the next one creates it again.
+            Patient(() => Export(out l, null), r => l != null || r.Code == NotFound, RenewSource, System.Threading.Thread.Sleep);
             return l ?? new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         }
-        // Die Liste bleibt null, wenn WinGet keine geschrieben hat.
-        static Lauf Exportiere(out HashSet<string> l, Func<bool> halt)
+        // The list stays null if WinGet has not written one.
+        static RunResult Export(out HashSet<string> l, Func<bool> halted)
         {
-            using (var datei = new Zwischendatei(".json"))
+            using (var file = new TempFile(".json"))
             {
-                var r = Rufe("export -o \"" + datei.Pfad + "\"", "winget", null, datei.Gestartet, halt);
-                l = File.Exists(datei.Pfad) ? LiesExport(File.ReadAllText(datei.Pfad)) : null;
+                var r = Invoke("export -o \"" + file.FullPath + "\"", "winget", null, file.Started, halted);
+                l = File.Exists(file.FullPath) ? ReadExport(File.ReadAllText(file.FullPath)) : null;
                 return r;
             }
         }
 
-        // ---------- Für die Reparatur ----------
-        // null, wenn WinGet arbeitet, sonst der Grund. Derselbe Aufruf wie für die Seite „Programme“, aber nur einmal.
-        internal static Exception Pruefe()
+        // ---------- For the repair ----------
+        // null if WinGet works, otherwise the reason. The same call as for the "Programs" page, but only once.
+        internal static Exception Check()
         {
-            if (!Da) return new Meldung("WinGet is missing.", "WinGet fehlt.");
-            try { HashSet<string> l = null; var r = MitFrist(180, h => Exportiere(out l, h)); return l != null || r.Code == NichtGefunden ? null : Fehler(r); }
-            catch (Exception x) { return MitCode(x); }
+            if (!Present) return new UserError("WinGet is missing.", "WinGet fehlt.");
+            try { HashSet<string> l = null; var r = WithTimeout(180, h => Export(out l, h)); return l != null || r.Code == NotFound ? null : Error(r); }
+            catch (Exception x) { return WithCode(x); }
         }
-        // Setzt nur die Quelle „winget“ zurück. Ohne --name träfe es alle, auch selbst hinzugefügte.
-        internal static readonly string[] QuelleNeu = { "source reset --name winget --force --disable-interactivity", "source update --name winget --disable-interactivity" };
-        internal static void SetzeQuelleZurueck(Action<string> zeile)
+        // Resets only the source "winget". Without --name it would hit all of them, ones the user added too.
+        internal static readonly string[] SourceRenewed = { "source reset --name winget --force --disable-interactivity", "source update --name winget --disable-interactivity" };
+        internal static void ResetSource(Action<string> row)
         {
-            Lauf falsch = null;
-            foreach (var a in QuelleNeu)
+            RunResult wrong = null;
+            foreach (var a in SourceRenewed)
             {
-                Lauf r; try { r = MitFrist(300, h => Ausfuehrer.Starte(Exe, a, zeile, h)); } catch (System.ComponentModel.Win32Exception x) { throw MitCode(x); }
-                Protokoll.Schreib(r.Text); if (r.Code != 0 && falsch == null) falsch = r;
+                RunResult r; try { r = WithTimeout(300, h => Runner.Start(Exe, a, row, h)); } catch (System.ComponentModel.Win32Exception x) { throw WithCode(x); }
+                Log.Write(r.Text); if (r.Code != 0 && wrong == null) wrong = r;
             }
-            if (falsch != null) throw Fehler(falsch);
+            if (wrong != null) throw Error(wrong);
         }
-        // Ein beschädigtes WinGet kann hängen bleiben. Beendet wird nur der Prozess, den WUT selbst gestartet hat.
-        static Lauf MitFrist(int sekunden, Func<Func<bool>, Lauf> rufe)
+        // A damaged WinGet can hang. Only the process that WUT itself started is ended.
+        static RunResult WithTimeout(int seconds, Func<Func<bool>, RunResult> calls)
         {
-            var bis = DateTime.UtcNow.AddSeconds(sekunden); var um = false; var r = rufe(() => um = DateTime.UtcNow > bis);
-            if (um) { Protokoll.Schreib(r.Text); throw new Meldung("WinGet did not answer within " + sekunden / 60 + " minutes.", "WinGet hat nach " + sekunden / 60 + " Minuten nicht geantwortet."); }
+            var until = DateTime.UtcNow.AddSeconds(seconds); var around = false; var r = calls(() => around = DateTime.UtcNow > until);
+            if (around) { Log.Write(r.Text); throw new UserError("WinGet did not answer within " + seconds / 60 + " minutes.", "WinGet hat nach " + seconds / 60 + " Minuten nicht geantwortet."); }
             return r;
         }
-        // Lässt sich WinGet gar nicht erst starten, nennt Windows nur einen Text.
-        static Exception MitCode(Exception x)
+        // If WinGet cannot be started at all, Windows only gives a text.
+        static Exception WithCode(Exception x)
         {
             var w = x as System.ComponentModel.Win32Exception; if (w == null) return x;
-            var c = " 0x" + (w.NativeErrorCode > 0 ? 0x80070000u | (uint)w.NativeErrorCode & 0xFFFF : (uint)w.NativeErrorCode).ToString("X8") + ")"; return new Meldung("WinGet could not be started: " + w.Message + " (code" + c, "WinGet ließ sich nicht starten: " + w.Message + " (Code" + c);
+            var c = " 0x" + (w.NativeErrorCode > 0 ? 0x80070000u | (uint)w.NativeErrorCode & 0xFFFF : (uint)w.NativeErrorCode).ToString("X8") + ")"; return new UserError("WinGet could not be started: " + w.Message + " (code" + c, "WinGet ließ sich nicht starten: " + w.Message + " (Code" + c);
         }
 
-        // Auf einem frischen Windows ist WinGet in den ersten Minuten oft noch nicht bereit. Dann wird seine Paketliste neu geholt und noch dreimal gefragt.
-        static void QuelleErneuern() { Ausfuehrer.Starte(Exe, QuelleNeu[1], null); }
-        internal static Lauf Geduldig(Func<Lauf> rufe, Func<Lauf, bool> gut, Action erneuern, Action<int> pause)
+        // On a fresh Windows, WinGet is often not ready yet in the first minutes. Then its package list is fetched again and it is asked three more times.
+        static void RenewSource() { Runner.Start(Exe, SourceRenewed[1], null); }
+        internal static RunResult Patient(Func<RunResult> calls, Func<RunResult, bool> good, Action renew, Action<int> pause)
         {
             for (int i = 0; ; i++)
             {
-                var r = rufe(); if (gut(r)) return r;
-                if (i == 3) throw Fehler(r);
-                Protokoll.Schreib(r.Text); if (i == 0) erneuern();
+                var r = calls(); if (good(r)) return r;
+                if (i == 3) throw Error(r);
+                Log.Write(r.Text); if (i == 0) renew();
                 pause(new[] { 2000, 5000, 10000 }[i]);
             }
         }
 
-        public static HashSet<string> LiesExport(string json)
+        public static HashSet<string> ReadExport(string json)
         {
             return new HashSet<string>(Regex.Matches(json, "\"PackageIdentifier\"\\s*:\\s*\"([^\"]+)\"").Cast<Match>().Select(m => m.Groups[1].Value), StringComparer.OrdinalIgnoreCase);
         }
 
-        public static List<ProgrammUpdate> Updates() { return LiesTabelle(Geduldig(() => Rufe("upgrade", "winget", null), r => Fertig.Contains(r.Code) || r.Code == NichtGefunden || LiesTabelle(r.Text).Count > 0, QuelleErneuern, System.Threading.Thread.Sleep).Text).OrderBy(u => u.Name, AbisZ.Regel).ToList(); }
+        public static List<AppUpdate> Updates() { return ReadTable(Patient(() => Invoke("upgrade", "winget", null), r => Done.Contains(r.Code) || r.Code == NotFound || ReadTable(r.Text).Count > 0, RenewSource, System.Threading.Thread.Sleep).Text).OrderBy(u => u.Name, LetterGroups.Rule).ToList(); }
 
-        // Chinesische, japanische und koreanische Zeichen sind in der Tabelle zwei Spalten breit. Ein Füllzeichen dahinter bringt alles wieder untereinander.
-        static string Spalten(string s) { return Regex.Replace(s, @"[\u1100-\u115F\u2E80-\uA4CF\uAC00-\uD7A3\uF900-\uFAFF\uFE30-\uFE6F\uFF00-\uFF60\uFFE0-\uFFE6]", "$0\0"); }
+        // Chinese, Japanese and Korean characters are two columns wide in the table. A filler behind them lines everything up again.
+        static string Columns(string s) { return Regex.Replace(s, @"[\u1100-\u115F\u2E80-\uA4CF\uAC00-\uD7A3\uF900-\uFAFF\uFE30-\uFE6F\uFF00-\uFF60\uFFE0-\uFFE6]", "$0\0"); }
 
-        // WinGet gibt nur eine Texttabelle aus. Die Spalten stehen unter den Wörtern der Kopfzeile.
-        public static List<ProgrammUpdate> LiesTabelle(string text)
+        // WinGet only outputs a text table. The columns stand below the words of the header row.
+        public static List<AppUpdate> ReadTable(string text)
         {
-            var l = new List<ProgrammUpdate>();
-            var z = text.Replace("\r", "").Split('\n').Where(s => s.Trim().Length > 0).Select(Spalten).ToArray();
+            var l = new List<AppUpdate>();
+            var z = text.Replace("\r", "").Split('\n').Where(s => s.Trim().Length > 0).Select(Columns).ToArray();
             int[] sp = null;
             for (int i = 0; i < z.Length; i++)
             {
@@ -155,586 +155,586 @@ namespace WinUtilityTools
                 }
                 if (sp == null || sp.Length < 4 || z[i].Length <= sp[3] || Enumerable.Range(1, 3).Any(n => z[i][sp[n] - 1] != ' ')) continue;
                 Func<int, string> t = n => (n + 1 < sp.Length && z[i].Length > sp[n + 1] ? z[i].Substring(sp[n], sp[n + 1] - sp[n]) : z[i].Substring(sp[n])).Replace("\0", "").Trim();
-                if (Gueltig(t(1)) && t(3).Length > 0) l.Add(new ProgrammUpdate { Name = t(0), Id = t(1), Alt = t(2), Neu = t(3) });
+                if (Valid(t(1)) && t(3).Length > 0) l.Add(new AppUpdate { Name = t(0), Id = t(1), Old = t(2), New = t(3) });
             }
             return l;
         }
 
-        static void Fuehre(string a, string id, Action<string> zeile)
+        static void Run(string a, string id, Action<string> row)
         {
-            var r = Rufe(Befehl(a, id) + " --silent", Quelle(id), zeile);
-            if (!Fertig.Contains(r.Code)) throw Fehler(r);
+            var r = Invoke(Command(a, id) + " --silent", Source(id), row);
+            if (!Done.Contains(r.Code)) throw Error(r);
         }
-        static Exception Fehler(Lauf r)
+        static Exception Error(RunResult r)
         {
-            Protokoll.Schreib(r.Text);
-            var letzte = r.Text.Split('\n').Select(s => s.Trim()).LastOrDefault(s => s.Any(char.IsLetter));
-            return new InvalidOperationException((letzte ?? Sprache.T("WinGet reported an error.", "WinGet meldet einen Fehler.")) + Sprache.T(" (code 0x", " (Code 0x") + r.Code.ToString("X8") + ")");
+            Log.Write(r.Text);
+            var last = r.Text.Split('\n').Select(s => s.Trim()).LastOrDefault(s => s.Any(char.IsLetter));
+            return new InvalidOperationException((last ?? Localization.T("WinGet reported an error.", "WinGet meldet einen Fehler.")) + Localization.T(" (code 0x", " (Code 0x") + r.Code.ToString("X8") + ")");
         }
-        public static void Installiere(string id, Action<string> z) { Fuehre(Neu, id, z); }
-        // Manche Programme, zum Beispiel Opera GX, bietet WinGet zum Aktualisieren an, findet sie unter der Paket-Kennung aber nicht wieder.
-        // Dann zählt ihr eigener Uninstall-Eintrag, aber nur, wenn er eindeutig ist und WinGet ihn demselben Paket zuordnet.
-        const string Erneuern = "upgrade --accept-package-agreements"; internal const int NichtGefunden = unchecked((int)0x8A150014);
-        public static void Aktualisiere(ProgrammUpdate u, Action<string> z) { Aktualisiere(u, z, (a, q, l) => Rufe(a, q, l), Installierte.Alle); }
-        internal static void Aktualisiere(ProgrammUpdate u, Action<string> z, Func<string, string, Action<string>, Lauf> rufe, Func<List<ArpEintrag>> alle)
+        public static void Install(string id, Action<string> z) { Run(Fresh, id, z); }
+        // WinGet offers some programs, Opera GX for example, for updating but then does not find them by the package identifier.
+        // Then their own uninstall entry counts, but only if it is unambiguous and WinGet matches it to the same package.
+        const string Renew = "upgrade --accept-package-agreements"; internal const int NotFound = unchecked((int)0x8A150014);
+        public static void Update(AppUpdate u, Action<string> z) { Update(u, z, (a, q, l) => Invoke(a, q, l), InstalledApps.All); }
+        internal static void Update(AppUpdate u, Action<string> z, Func<string, string, Action<string>, RunResult> calls, Func<List<ArpEntry>> all)
         {
-            var quelle = Quelle(u.Id); var r = rufe(Befehl(Erneuern, u.Id) + " --silent", quelle, z);
-            if (r.Code == NichtGefunden)
+            var source = Source(u.Id); var r = calls(Command(Renew, u.Id) + " --silent", source, z);
+            if (r.Code == NotFound)
             {
-                var e = alle().Where(x => x.Name == u.Name).ToArray();
-                if (e.Length == 1 && ArpGueltig(e[0].Arp))
+                var e = all().Where(x => x.Name == u.Name).ToArray();
+                if (e.Length == 1 && ArpValid(e[0].Arp))
                 {
-                    var wahl = " --id \"" + e[0].Arp + "\" --exact"; var da = LiesTabelle(rufe("list" + wahl, quelle, null).Text);
-                    if (da.Count == 1 && da[0].Id == u.Id) r = rufe(Erneuern + wahl + " --silent", quelle, z);
+                    var choice = " --id \"" + e[0].Arp + "\" --exact"; var present = ReadTable(calls("list" + choice, source, null).Text);
+                    if (present.Count == 1 && present[0].Id == u.Id) r = calls(Renew + choice + " --silent", source, z);
                 }
             }
-            if (!Fertig.Contains(r.Code)) throw Fehler(r);
+            if (!Done.Contains(r.Code)) throw Error(r);
         }
 
-        // Die ARP-Kennung meint genau einen Uninstall-Schlüssel, und WinGet ruft dessen Befehl auf. Die Paket-Kennung taugt dafür nicht:
-        // WinGet rät sie teils nur nach dem Namen und kann ein fremdes Programm meinen. Eine Quelle darf hier nicht stehen.
-        // Der Name des Schlüssels kommt aus der Registry. Anführungszeichen, Schrägstriche und Steuerzeichen sind deshalb verboten.
-        static readonly Regex ArpMuster = new Regex(@"^ARP\\(Machine\\X64|Machine\\X86|User\\X64)\\[\p{L}\p{N}{(][\p{L}\p{N} ._+(){}\[\],:;&'!@#~=-]{0,254}\z");
-        public static bool ArpGueltig(string arp) { return ArpMuster.IsMatch(arp); }
-        public static string EntferneBefehl(string arp)
+        // The ARP identifier means exactly one uninstall key, and WinGet calls its command. The package identifier is no good for that:
+        // WinGet partly guesses it by name only and can mean a foreign program. A source must not be stated here.
+        // The name of the key comes from the registry. So quotation marks, slashes and control characters are forbidden.
+        static readonly Regex ArpPattern = new Regex(@"^ARP\\(Machine\\X64|Machine\\X86|User\\X64)\\[\p{L}\p{N}{(][\p{L}\p{N} ._+(){}\[\],:;&'!@#~=-]{0,254}\z");
+        public static bool ArpValid(string arp) { return ArpPattern.IsMatch(arp); }
+        public static string RemoveCommand(string arp)
         {
-            if (!ArpGueltig(arp)) throw new ArgumentException(Sprache.T("Invalid ID: ", "Ungültige Kennung: ") + arp);
+            if (!ArpValid(arp)) throw new ArgumentException(Localization.T("Invalid ID: ", "Ungültige Kennung: ") + arp);
             return "uninstall --id \"" + arp + "\" --exact --silent";
         }
-        public static void Entferne(string arp, Action<string> z)
+        public static void Remove(string arp, Action<string> z)
         {
-            var r = Rufe(EntferneBefehl(arp), null, z);
-            // Manche Programme melden sich zurück, bevor sie weg sind. Es zählt, ob der Eintrag verschwindet.
-            for (int i = 0; r.Code == 0 && i < 60 && Installierte.Gibt(arp); i++)
+            var r = Invoke(RemoveCommand(arp), null, z);
+            // Some programs report back before they are gone. What counts is whether the entry disappears.
+            for (int i = 0; r.Code == 0 && i < 60 && InstalledApps.Exists(arp); i++)
             {
-                if (i == 3) z(Sprache.T("Is a window of the program open? Then finish removing it there.", "Ist ein Fenster des Programms offen? Dann schließe das Entfernen dort ab."));
+                if (i == 3) z(Localization.T("Is a window of the program open? Then finish removing it there.", "Ist ein Fenster des Programms offen? Dann schließe das Entfernen dort ab."));
                 System.Threading.Thread.Sleep(1000);
             }
-            if (!Installierte.Gibt(arp)) return;
-            if (r.Code != 0) throw Fehler(r);
-            throw new Meldung("The program is still there. A window may be waiting for you, or the removal was canceled.", "Das Programm ist noch da. Vielleicht wartet ein Fenster auf dich, oder das Entfernen wurde abgebrochen.");
+            if (!InstalledApps.Exists(arp)) return;
+            if (r.Code != 0) throw Error(r);
+            throw new UserError("The program is still there. A window may be waiting for you, or the removal was canceled.", "Das Programm ist noch da. Vielleicht wartet ein Fenster auf dich, oder das Entfernen wurde abgebrochen.");
         }
     }
 
-    // Wann ein Programm installiert wurde. Ersatz: Das ist nicht bekannt, der Tag ist die letzte Änderung des Eintrags oder des Ordners.
-    public class Datum
+    // When a program was installed. Fallback: that is not known, the day is the last change of the entry or the folder.
+    public class DateFormat
     {
-        public readonly DateTime Tag; public readonly bool Ersatz;
-        Datum(DateTime tag, bool ersatz) { Tag = tag; Ersatz = ersatz; }
-        public string Text { get { return (Ersatz ? Sprache.T("Last changed on ", "Zuletzt geändert am ") : Sprache.T("Installed on ", "Installiert am ")) + Zeit.Datum(Tag); } }
+        public readonly DateTime Day; public readonly bool Fallback;
+        DateFormat(DateTime day, bool fallback) { Day = day; Fallback = fallback; }
+        public string Text { get { return (Fallback ? Localization.T("Last changed on ", "Zuletzt geändert am ") : Localization.T("Installed on ", "Installiert am ")) + Clock.Date(Day); } }
 
-        // Vor 1995 gab es kein Windows mit dieser Liste, und in der Zukunft hat niemand etwas installiert. Beides ist ein Fehler des Installers.
-        public static Datum Aus(DateTime d, bool ersatz) { return d.Year >= 1995 && d <= DateTime.Now ? new Datum(d.Date, ersatz) : null; }
-        // „InstallDate“ schreibt jeder Installer selbst: JJJJMMTT, manche als Sekunden seit 1970 oder als M/TT/JJJJ.
-        public static Datum Lies(string wert)
+        // Before 1995 there was no Windows with this list, and nobody has installed anything in the future. Both are errors of the installer.
+        public static DateFormat From(DateTime d, bool fallback) { return d.Year >= 1995 && d <= DateTime.Now ? new DateFormat(d.Date, fallback) : null; }
+        // Every installer writes "InstallDate" itself: YYYYMMDD, some as seconds since 1970 or as M/DD/YYYY.
+        public static DateFormat Read(string value)
         {
             DateTime d;
-            if (Regex.IsMatch(wert, @"^[0-9]{10}\z")) return Aus(new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddSeconds(long.Parse(wert)).ToLocalTime(), false);
-            return DateTime.TryParseExact(wert, new[] { "yyyyMMdd", "M/d/yyyy" }, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out d) ? Aus(d, false) : null;
+            if (Regex.IsMatch(value, @"^[0-9]{10}\z")) return From(new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddSeconds(long.Parse(value)).ToLocalTime(), false);
+            return DateTime.TryParseExact(value, new[] { "yyyyMMdd", "M/d/yyyy" }, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out d) ? From(d, false) : null;
         }
-        // Aus mehreren Einträgen eines Programms: die älteste Installation, sonst die neueste Änderung.
-        public static Datum Aus(IEnumerable<Datum> alle)
+        // From several entries of a program: the oldest installation, otherwise the latest change.
+        public static DateFormat From(IEnumerable<DateFormat> all)
         {
-            var l = alle.Where(d => d != null).OrderBy(d => d.Tag).ToList();
-            return l.FirstOrDefault(d => !d.Ersatz) ?? l.LastOrDefault();
+            var l = all.Where(d => d != null).OrderBy(d => d.Day).ToList();
+            return l.FirstOrDefault(d => !d.Fallback) ?? l.LastOrDefault();
         }
     }
 
-    // Ein Eintrag aus den Uninstall-Schlüsseln, so wie er in der Registry steht. Ort: Installationsordner, Weg: Befehl zum Deinstallieren.
-    public class ArpEintrag { public Datum Datum; public string Arp, Name, Version, Hersteller, Icon, Ort, Weg; public bool Versteckt, Fest, Msi; }
-    // Ein Programm auf der Seite „Deinstallieren“. App ist gesetzt, wenn es ein Appx-Paket ist.
-    public class Installiertes { public Datum Datum; public string Name, Version, Hersteller, Icon, App, Symbol; public string[] Arp = new string[0]; public bool Fest; public string K { get { return "d:" + (App ?? Arp[0]); } } }
+    // An entry from the uninstall keys as it is in the registry. Location: install folder, Gone: command for uninstalling.
+    public class ArpEntry { public DateFormat Date; public string Arp, Name, Version, Vendor, Icon, Location, Gone; public bool Hidden, Pinned, Msi; }
+    // A program on the "Uninstall" page. App is set if it is an Appx package.
+    public class InstalledApp { public DateFormat Date; public string Name, Version, Vendor, Icon, App, IconImage; public string[] Arp = new string[0]; public bool Pinned; public string K { get { return "d:" + (App ?? Arp[0]); } } }
 
-    public static class Installierte
+    public static class InstalledApps
     {
-        static readonly Dictionary<string, string> Zweige = new Dictionary<string, string>
+        static readonly Dictionary<string, string> Branches = new Dictionary<string, string>
         {
             { @"ARP\Machine\X64\", @"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall" },
             { @"ARP\Machine\X86\", @"HKLM\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall" },
             { @"ARP\User\X64\", @"HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall" }
         };
-        public static bool Gibt(string arp) { var z = Zweige.First(x => arp.StartsWith(x.Key)); return Registrierung.Gibt(z.Value + "\\" + arp.Substring(z.Key.Length)); }
+        public static bool Exists(string arp) { var z = Branches.First(x => arp.StartsWith(x.Key)); return RegistryAccess.Exists(z.Value + "\\" + arp.Substring(z.Key.Length)); }
 
-        public static List<ArpEintrag> Alle()
+        public static List<ArpEntry> All()
         {
-            var l = new List<ArpEintrag>();
-            foreach (var z in Zweige)
+            var l = new List<ArpEntry>();
+            foreach (var z in Branches)
             {
-                string rest;
-                using (var w = Registrierung.Wurzel(z.Value, out rest))
-                using (var k = w.OpenSubKey(rest))
-                    if (k != null) foreach (var n in k.GetSubKeyNames()) using (var u = k.OpenSubKey(n)) if (u != null) l.Add(Lies(u, z.Key + n));
+                string remainder;
+                using (var w = RegistryAccess.Root(z.Value, out remainder))
+                using (var k = w.OpenSubKey(remainder))
+                    if (k != null) foreach (var n in k.GetSubKeyNames()) using (var u = k.OpenSubKey(n)) if (u != null) l.Add(Read(u, z.Key + n));
             }
             return l;
         }
-        public static ArpEintrag Lies(RegistryKey u, string arp)
+        public static ArpEntry Read(RegistryKey u, string arp)
         {
             Func<string, string> t = n => Convert.ToString(u.GetValue(n)).Trim();
             var msi = t("WindowsInstaller") == "1"; var i = Regex.Replace(t("DisplayIcon"), @",\s*-?\d+\s*$", "").Trim('"', ' ');
-            if (i.Length == 0) i = AusOrdner(t("InstallLocation").Trim('"', ' '));
+            if (i.Length == 0) i = FromFolder(t("InstallLocation").Trim('"', ' '));
             if (i.Length == 0 && msi) i = MsiIcon(arp.Substring(arp.LastIndexOf('\\') + 1));
-            return new ArpEintrag { Datum = Datum.Lies(t("InstallDate")) ?? Datum.Aus(Registrierung.Geaendert(u), true), Arp = arp, Name = t("DisplayName"), Version = t("DisplayVersion"), Hersteller = t("Publisher"), Icon = Regex.IsMatch(i, @"\.(exe|ico)$", RegexOptions.IgnoreCase) ? i : null, Msi = msi, Ort = t("InstallLocation"), Weg = t("UninstallString"),
-                Versteckt = t("SystemComponent") == "1" || t("ParentKeyName") != "", Fest = t("NoRemove") == "1" || (!msi && t("UninstallString") == "" && t("QuietUninstallString") == "") };
+            return new ArpEntry { Date = DateFormat.Read(t("InstallDate")) ?? DateFormat.From(RegistryAccess.Changed(u), true), Arp = arp, Name = t("DisplayName"), Version = t("DisplayVersion"), Vendor = t("Publisher"), Icon = Regex.IsMatch(i, @"\.(exe|ico)$", RegexOptions.IgnoreCase) ? i : null, Msi = msi, Location = t("InstallLocation"), Gone = t("UninstallString"),
+                Hidden = t("SystemComponent") == "1" || t("ParentKeyName") != "", Pinned = t("NoRemove") == "1" || (!msi && t("UninstallString") == "" && t("QuietUninstallString") == "") };
         }
-        static string AusOrdner(string o) { try { var p = o.Length == 0 ? "" : Path.Combine(o, "app.ico"); return p.Length > 0 && File.Exists(p) ? p : ""; } catch (ArgumentException) { return ""; } }
+        static string FromFolder(string o) { try { var p = o.Length == 0 ? "" : Path.Combine(o, "app.ico"); return p.Length > 0 && File.Exists(p) ? p : ""; } catch (ArgumentException) { return ""; } }
 
-        // Der Windows Installer merkt sich Icons unter der Produktnummer mit vertauschten Ziffern.
-        public static string Gepackt(string guid)
+        // Windows Installer stores icons under the product number with swapped digits.
+        public static string Packed(string guid)
         {
             Guid g; if (!Guid.TryParseExact(guid, "B", out g)) return null;
             var s = g.ToString("N").ToUpperInvariant(); int i = 0;
             return string.Concat(new[] { 8, 4, 4, 2, 2, 2, 2, 2, 2, 2, 2 }.Select(n => { var x = new string(s.Substring(i, n).Reverse().ToArray()); i += n; return x; }));
         }
-        static string MsiIcon(string guid) { var p = Gepackt(guid); return p == null ? "" : Registrierung.Lies(@"HKLM\SOFTWARE\Classes\Installer\Products\" + p, "ProductIcon") as string ?? ""; }
+        static string MsiIcon(string guid) { var p = Packed(guid); return p == null ? "" : RegistryAccess.Read(@"HKLM\SOFTWARE\Classes\Installer\Products\" + p, "ProductIcon") as string ?? ""; }
 
-        // Was sich entfernen lässt. Nur gleicher Name, gleiche Version und gleicher Hersteller gelten als ein Programm, das Paket vor seinen MSI-Teilen.
-        public static List<Installiertes> Liste(IEnumerable<ArpEintrag> alle)
+        // What can be removed. Only same name, same version and same vendor count as one program, the bundle before its MSI parts.
+        public static List<InstalledApp> List(IEnumerable<ArpEntry> all)
         {
-            return alle.Where(e => e.Name != "" && !e.Versteckt && !Projekt.Eigenes(e.Name))
-                .GroupBy(e => e.Name.ToUpperInvariant() + "\n" + e.Version + "\n" + e.Hersteller)
-                .Select(g => { var t = g.OrderBy(e => e.Msi).ToList(); return new Installiertes { Datum = Datum.Aus(t.Select(e => e.Datum)), Name = t[0].Name, Version = t[0].Version, Hersteller = t[0].Hersteller, Icon = t.Select(e => e.Icon).FirstOrDefault(x => x != null), Arp = t.Select(e => e.Arp).ToArray(), Fest = t.Any(e => e.Fest || !Winget.ArpGueltig(e.Arp)) }; })
-                .OrderBy(p => p.Name, AbisZ.Regel).ThenBy(p => p.Version, AbisZ.Regel).ToList();
+            return all.Where(e => e.Name != "" && !e.Hidden && !Project.Own(e.Name))
+                .GroupBy(e => e.Name.ToUpperInvariant() + "\n" + e.Version + "\n" + e.Vendor)
+                .Select(g => { var t = g.OrderBy(e => e.Msi).ToList(); return new InstalledApp { Date = DateFormat.From(t.Select(e => e.Date)), Name = t[0].Name, Version = t[0].Version, Vendor = t[0].Vendor, Icon = t.Select(e => e.Icon).FirstOrDefault(x => x != null), Arp = t.Select(e => e.Arp).ToArray(), Pinned = t.Any(e => e.Pinned || !Winget.ArpValid(e.Arp)) }; })
+                .OrderBy(p => p.Name, LetterGroups.Rule).ThenBy(p => p.Version, LetterGroups.Rule).ToList();
         }
 
-        // Bei gleichem Tag und ohne Datum gilt der Name.
-        public static List<Installiertes> Sortiert(IEnumerable<Installiertes> l, bool neueste)
+        // On the same day and without a date, the name decides.
+        public static List<InstalledApp> Sorted(IEnumerable<InstalledApp> l, bool latest)
         {
-            return l.OrderByDescending(p => neueste && p.Datum != null ? p.Datum.Tag : DateTime.MinValue).ThenBy(p => p.Name, AbisZ.Regel).ThenBy(p => p.Version, AbisZ.Regel).ToList();
+            return l.OrderByDescending(p => latest && p.Date != null ? p.Date.Day : DateTime.MinValue).ThenBy(p => p.Name, LetterGroups.Rule).ThenBy(p => p.Version, LetterGroups.Rule).ToList();
         }
 
-        public static void Entferne(Installiertes p, Action<string> z)
+        public static void Remove(InstalledApp p, Action<string> z)
         {
-            if (p.App != null) { WindowsApps.Entferne(p.App); return; }
-            foreach (var a in p.Arp) if (Gibt(a)) Winget.Entferne(a, z);
+            if (p.App != null) { WindowsApps.Remove(p.App); return; }
+            foreach (var a in p.Arp) if (Exists(a)) Winget.Remove(a, z);
         }
     }
 
-    // Programme, die es nur als Installer in einem GitHub-Release gibt: "github:Besitzer/Projekt#Muster der Datei".
+    // Programs that only exist as an installer in a GitHub release: "github:owner/project#pattern of the file".
     public static class GitHub
     {
-        public class Datei { public string name, browser_download_url, digest; public long size; }
-        public class Release { public string tag_name, body, published_at; public bool draft, prerelease; public Datei[] assets; }
-        static readonly Regex Form = new Regex(@"^github:([\w.-]+/[\w.-]+)#(.+)$");
-        public static bool Ist(string id) { return Form.IsMatch(id); }
-        public static string Projekt(string id) { return Form.Match(id).Groups[1].Value; }
+        public class Asset { public string name, browser_download_url, digest; public long size; }
+        public class Release { public string tag_name, body, published_at; public bool draft, prerelease; public Asset[] assets; }
+        static readonly Regex Format = new Regex(@"^github:([\w.-]+/[\w.-]+)#(.+)$");
+        public static bool Is(string id) { return Format.IsMatch(id); }
+        public static string Project(string id) { return Format.Match(id).Groups[1].Value; }
 
-        internal static Func<string, string> Umleitung = u => u; // Tests laden von einem Ersatz auf diesem PC.
-        internal static Stream Hole(string url, int warten = 30000) { return Anfrage(Umleitung(url), warten).GetResponse().GetResponseStream(); }
-        internal static System.Net.HttpWebRequest Anfrage(string url, int warten = 30000)
+        internal static Func<string, string> Redirect = u => u; // Tests download from a substitute on this PC.
+        internal static Stream Fetch(string url, int waiting = 30000) { return Request(Redirect(url), waiting).GetResponse().GetResponseStream(); }
+        internal static System.Net.HttpWebRequest Request(string url, int waiting = 30000)
         {
             var a = (System.Net.HttpWebRequest)System.Net.WebRequest.Create(url);
-            a.UserAgent = "WinUtilityTools"; a.Timeout = warten; a.ReadWriteTimeout = warten * 2; a.ServicePoint.ConnectionLimit = 8;
+            a.UserAgent = "WinUtilityTools"; a.Timeout = waiting; a.ReadWriteTimeout = waiting * 2; a.ServicePoint.ConnectionLimit = 8;
             return a;
         }
 
-        public static Datei Waehle(Release r, string id)
+        public static Asset Choose(Release r, string id)
         {
-            var m = new Regex(Form.Match(id).Groups[2].Value, RegexOptions.IgnoreCase);
-            var d = (r.assets ?? new Datei[0]).FirstOrDefault(x => m.IsMatch(x.name));
-            if (d == null) throw new Meldung("The latest version has no matching installer.", "Die neueste Version enthält keinen passenden Installer.");
-            if (!d.browser_download_url.StartsWith("https://github.com/" + Projekt(id) + "/", StringComparison.OrdinalIgnoreCase)) throw new Meldung("The download is not in the expected GitHub project.", "Der Download liegt nicht im erwarteten GitHub-Projekt.");
-            if (d.digest == null || !Regex.IsMatch(d.digest, "^sha256:[0-9a-f]{64}$")) throw new Meldung("GitHub gives no checksum for the installer.", "GitHub nennt keine Prüfsumme für den Installer.");
+            var m = new Regex(Format.Match(id).Groups[2].Value, RegexOptions.IgnoreCase);
+            var d = (r.assets ?? new Asset[0]).FirstOrDefault(x => m.IsMatch(x.name));
+            if (d == null) throw new UserError("The latest version has no matching installer.", "Die neueste Version enthält keinen passenden Installer.");
+            if (!d.browser_download_url.StartsWith("https://github.com/" + Project(id) + "/", StringComparison.OrdinalIgnoreCase)) throw new UserError("The download is not in the expected GitHub project.", "Der Download liegt nicht im erwarteten GitHub-Projekt.");
+            if (d.digest == null || !Regex.IsMatch(d.digest, "^sha256:[0-9a-f]{64}$")) throw new UserError("GitHub gives no checksum for the installer.", "GitHub nennt keine Prüfsumme für den Installer.");
             return d;
         }
 
-        // Fragt immer frisch und merkt sich die Version für NeuesteOderGemerkt.
-        public static Release Neueste(string id, int warten = 30000)
+        // Always asks afresh and remembers the version for LatestOrRemembered.
+        public static Release Latest(string id, int waiting = 30000)
         {
-            var r = Frage<Release>("repos/" + Projekt(id) + "/releases/latest", warten);
-            // Ohne passenden Installer nicht merken: Vielleicht wird er gerade erst hochgeladen.
-            try { Waehle(r, id); Merke(Projekt(id), Jetzt + "|" + r.tag_name); } catch (InvalidOperationException) { }
+            var r = Ask<Release>("repos/" + Project(id) + "/releases/latest", waiting);
+            // Do not remember it without a matching installer: maybe it is just being uploaded.
+            try { Choose(r, id); Remember(Project(id), Now + "|" + r.tag_name); } catch (InvalidOperationException) { }
             return r;
         }
-        // Für die Suche von selbst. Höchstens eine Abfrage je Projekt und Stunde.
-        public static Release NeuesteOderGemerkt(string id, int warten = 30000) { return Gemerkt(id, MerkDauer) ?? Neueste(id, warten); }
+        // For the automatic search. At most one request per project and hour.
+        public static Release LatestOrRemembered(string id, int waiting = 30000) { return Remembered(id, CacheDuration) ?? Latest(id, waiting); }
 
-        // Die letzten 100 Veröffentlichungen, neueste zuerst.
-        public static List<Release> Alle(string id, int warten = 30000) { return Frage<List<Release>>("repos/" + Projekt(id) + "/releases?per_page=100", warten); }
-        public static Release Mit(string id, string tag, int warten = 30000) { return Frage<Release>("repos/" + Projekt(id) + "/releases/tags/" + Uri.EscapeDataString(tag), warten); }
+        // The last 100 releases, newest first.
+        public static List<Release> All(string id, int waiting = 30000) { return Ask<List<Release>>("repos/" + Project(id) + "/releases?per_page=100", waiting); }
+        public static Release With(string id, string day, int waiting = 30000) { return Ask<Release>("repos/" + Project(id) + "/releases/tags/" + Uri.EscapeDataString(day), waiting); }
 
-        // ---------- Abfragen an die GitHub-API ----------
-        // Ohne Anmeldung erlaubt GitHub 60 Abfragen je Stunde und Internetanschluss. Auch eine Antwort „unverändert“ (304) zählt dabei mit.
-        internal static string Api = "https://api.github.com/"; // Tests setzen einen lokalen Ersatz ein.
-        internal const int MerkDauer = 3600, LaengsteSperre = 86400;
-        internal static long Jetzt { get { return DateTimeOffset.UtcNow.ToUnixTimeSeconds(); } }
+        // ---------- Requests to the GitHub API ----------
+        // Without signing in, GitHub allows 60 requests per hour and internet connection. An answer "not modified" (304) counts too.
+        internal static string Api = "https://api.github.com/"; // Tests put in a local substitute.
+        internal const int CacheDuration = 3600, LongestLock = 86400;
+        internal static long Now { get { return DateTimeOffset.UtcNow.ToUnixTimeSeconds(); } }
 
-        // Gemerkt werden je Projekt nur Zeitpunkt und Version, nie Prüfsumme oder Adresse: Diesen Ort kann jedes Programm ohne Adminrechte ändern.
-        internal static string Merkort { get { return Fenster.Einstellungen + @"\GitHub"; } }
-        static void Merke(string name, string wert) { try { Merker.Schreib(Merkort, name, wert); } catch (Exception x) { Protokoll.Schreib("GitHub: " + x.Message); } }
-        static string LiesGemerkt(string name) { try { return Merker.Lies(Merkort, name) ?? ""; } catch (Exception x) { Protokoll.Schreib("GitHub: " + x.Message); return ""; } }
+        // Only time and version are remembered per project, never checksum or address: every program without admin rights can change this place.
+        internal static string CacheKey { get { return MainWindow.Settings + @"\GitHub"; } }
+        static void Remember(string name, string value) { try { ValueStore.Write(CacheKey, name, value); } catch (Exception x) { Log.Write("GitHub: " + x.Message); } }
+        static string ReadRemembered(string name) { try { return ValueStore.Read(CacheKey, name) ?? ""; } catch (Exception x) { Log.Write("GitHub: " + x.Message); return ""; } }
 
-        // null, wenn nichts Lesbares da ist oder es zu alt ist. Das Ergebnis hat keine Dateien und lässt sich deshalb nicht installieren.
-        public static Release Gemerkt(string id, long hoechstens = long.MaxValue)
+        // null if there is nothing readable or it is too old. The result has no files and therefore cannot be installed.
+        public static Release Remembered(string id, long atMost = long.MaxValue)
         {
-            var m = Regex.Match(LiesGemerkt(Projekt(id)), @"^([0-9]{1,11})\|(v?[0-9][0-9.]{0,40})\z", RegexOptions.IgnoreCase); if (!m.Success) return null;
-            var alter = Jetzt - long.Parse(m.Groups[1].Value);
-            return alter >= 0 && alter < hoechstens ? new Release { tag_name = m.Groups[2].Value } : null;
+            var m = Regex.Match(ReadRemembered(Project(id)), @"^([0-9]{1,11})\|(v?[0-9][0-9.]{0,40})\z", RegexOptions.IgnoreCase); if (!m.Success) return null;
+            var old = Now - long.Parse(m.Groups[1].Value);
+            return old >= 0 && old < atMost ? new Release { tag_name = m.Groups[2].Value } : null;
         }
 
-        // Bis wann GitHub nichts mehr annimmt, sonst 0. Ein unsinnig später Zeitpunkt gilt nicht, etwa nach dem Umstellen der Uhr.
-        static long GesperrtBis { get { long bis; return long.TryParse(LiesGemerkt("Limit"), out bis) && bis > Jetzt && bis <= Jetzt + LaengsteSperre + 1 ? bis : 0; } }
-        static Meldung ZuViele(long bis)
+        // Until when GitHub accepts nothing more, otherwise 0. An absurdly late time does not count, for example after changing the clock.
+        static long LockedUntil { get { long until; return long.TryParse(ReadRemembered("Limit"), out until) && until > Now && until <= Now + LongestLock + 1 ? until : 0; } }
+        static UserError TooMany(long until)
         {
-            var z = Zeit.Voll(DateTimeOffset.FromUnixTimeSeconds(bis).LocalDateTime);
-            return new Meldung("Too many requests to GitHub came from your internet connection. You can try again from " + z + ".", "Von deinem Internetanschluss kamen zu viele Abfragen an GitHub. Ab " + z + " geht es wieder.");
+            var z = Clock.Full(DateTimeOffset.FromUnixTimeSeconds(until).LocalDateTime);
+            return new UserError("Too many requests to GitHub came from your internet connection. You can try again from " + z + ".", "Von deinem Internetanschluss kamen zu viele Abfragen an GitHub. Ab " + z + " geht es wieder.");
         }
 
-        static T Frage<T>(string pfad, int warten) where T : class
+        static T Ask<T>(string path, int waiting) where T : class
         {
-            var bis = GesperrtBis; if (bis > 0) throw ZuViele(bis);
+            var until = LockedUntil; if (until > 0) throw TooMany(until);
             string text;
-            try { using (var l = new StreamReader(Hole(Api + pfad, warten), Encoding.UTF8)) text = l.ReadToEnd(); }
-            catch (System.Net.WebException x) { Protokoll.Schreib("GitHub, " + pfad + ": " + x.Message); using (var a = x.Response as System.Net.HttpWebResponse) throw Deute(x, a); }
-            catch (IOException x) { throw NichtErreichbar(x); }
-            T r = null; try { r = Json.Lies<T>(text); } catch (ArgumentException) { } catch (InvalidOperationException) { }
-            if (r == null) throw new Meldung("GitHub's answer is not readable.", "Die Antwort von GitHub ist nicht lesbar.");
+            try { using (var l = new StreamReader(Fetch(Api + path, waiting), Encoding.UTF8)) text = l.ReadToEnd(); }
+            catch (System.Net.WebException x) { Log.Write("GitHub, " + path + ": " + x.Message); using (var a = x.Response as System.Net.HttpWebResponse) throw Interpret(x, a); }
+            catch (IOException x) { throw Unreachable(x); }
+            T r = null; try { r = Json.Read<T>(text); } catch (ArgumentException) { } catch (InvalidOperationException) { }
+            if (r == null) throw new UserError("GitHub's answer is not readable.", "Die Antwort von GitHub ist nicht lesbar.");
             return r;
         }
-        static Meldung NichtErreichbar(Exception x) { return new Meldung("GitHub can't be reached: " + x.Message, "GitHub ist nicht erreichbar: " + x.Message); }
-        static Meldung Deute(System.Net.WebException x, System.Net.HttpWebResponse a)
+        static UserError Unreachable(Exception x) { return new UserError("GitHub can't be reached: " + x.Message, "GitHub ist nicht erreichbar: " + x.Message); }
+        static UserError Interpret(System.Net.WebException x, System.Net.HttpWebResponse a)
         {
-            if (a == null) return x.Status == System.Net.WebExceptionStatus.Timeout ? new Meldung("GitHub did not answer in time.", "GitHub hat nicht rechtzeitig geantwortet.") : NichtErreichbar(x);
-            var code = (int)a.StatusCode; var warten = code == 403 || code == 429 ? Wartezeit(a) : 0;
-            if (warten > 0) { var bis = Jetzt + warten + 1; Merke("Limit", bis.ToString()); return ZuViele(bis); }
-            if (code == 404) return new Meldung("There is no public version on GitHub.", "Auf GitHub gibt es keine öffentliche Version.");
-            return new Meldung("GitHub rejected the request (error " + code + ").", "GitHub hat die Abfrage abgelehnt (Fehler " + code + ").");
+            if (a == null) return x.Status == System.Net.WebExceptionStatus.Timeout ? new UserError("GitHub did not answer in time.", "GitHub hat nicht rechtzeitig geantwortet.") : Unreachable(x);
+            var code = (int)a.StatusCode; var waiting = code == 403 || code == 429 ? WaitTime(a) : 0;
+            if (waiting > 0) { var until = Now + waiting + 1; Remember("Limit", until.ToString()); return TooMany(until); }
+            if (code == 404) return new UserError("There is no public version on GitHub.", "Auf GitHub gibt es keine öffentliche Version.");
+            return new UserError("GitHub rejected the request (error " + code + ").", "GitHub hat die Abfrage abgelehnt (Fehler " + code + ").");
         }
-        // Sekunden bis zur nächsten erlaubten Abfrage, 0 bei einem anderen Fehler. Gerechnet wird mit der Uhr von GitHub, weil die des PCs falsch gehen kann.
-        static long Wartezeit(System.Net.HttpWebResponse a)
+        // Seconds until the next allowed request, 0 for another error. GitHub's clock is used because the PC's can be wrong.
+        static long WaitTime(System.Net.HttpWebResponse a)
         {
-            var kultur = System.Globalization.CultureInfo.InvariantCulture; DateTimeOffset d; long n, warten = 0;
-            var jetzt = DateTimeOffset.TryParse(a.Headers["Date"], kultur, System.Globalization.DateTimeStyles.None, out d) ? d.ToUnixTimeSeconds() : Jetzt;
-            var nach = a.Headers["Retry-After"]; var leer = a.Headers["X-RateLimit-Remaining"] == "0";
-            if (nach != null) warten = long.TryParse(nach, out n) ? n : DateTimeOffset.TryParse(nach, kultur, System.Globalization.DateTimeStyles.None, out d) ? d.ToUnixTimeSeconds() - jetzt : 0;
-            if (leer && long.TryParse(a.Headers["X-RateLimit-Reset"], out n)) warten = Math.Max(warten, n - jetzt);
-            if (nach == null && !leer && (int)a.StatusCode != 429)
+            var culture = System.Globalization.CultureInfo.InvariantCulture; DateTimeOffset d; long n, waiting = 0;
+            var now = DateTimeOffset.TryParse(a.Headers["Date"], culture, System.Globalization.DateTimeStyles.None, out d) ? d.ToUnixTimeSeconds() : Now;
+            var afterwards = a.Headers["Retry-After"]; var empty = a.Headers["X-RateLimit-Remaining"] == "0";
+            if (afterwards != null) waiting = long.TryParse(afterwards, out n) ? n : DateTimeOffset.TryParse(afterwards, culture, System.Globalization.DateTimeStyles.None, out d) ? d.ToUnixTimeSeconds() - now : 0;
+            if (empty && long.TryParse(a.Headers["X-RateLimit-Reset"], out n)) waiting = Math.Max(waiting, n - now);
+            if (afterwards == null && !empty && (int)a.StatusCode != 429)
                 try { using (var l = new StreamReader(a.GetResponseStream(), Encoding.UTF8)) if (l.ReadToEnd().IndexOf("rate limit", StringComparison.OrdinalIgnoreCase) < 0) return 0; }
                 catch (IOException) { return 0; } catch (System.Net.WebException) { return 0; }
-            // Nennt GitHub keine Zeit, verlangt die Doku mindestens eine Minute Pause.
-            return warten <= 0 ? 60 : Math.Min(warten, LaengsteSperre);
+            // If GitHub states no time, the docs demand a pause of at least one minute.
+            return waiting <= 0 ? 60 : Math.Min(waiting, LongestLock);
         }
 
-        // Lädt in eine Datei und prüft sie. Der zurückgegebene Zugriff verhindert, dass sie vor dem Start jemand austauscht.
-        public static FileStream LadeGeprueft(Datei d, string ziel, FileShare teilen)
+        // Downloads to a file and checks it. The returned handle prevents anybody from swapping it before the start.
+        public static FileStream LoadVerified(Asset d, string target, FileShare divide)
         {
-            using (var q = Hole(d.browser_download_url)) using (var z = File.Create(ziel)) q.CopyTo(z);
-            return Pruefe(d, ziel, teilen);
+            using (var q = Fetch(d.browser_download_url)) using (var z = File.Create(target)) q.CopyTo(z);
+            return Check(d, target, divide);
         }
-        public static FileStream Pruefe(Datei d, string ziel, FileShare teilen)
+        public static FileStream Check(Asset d, string target, FileShare divide)
         {
-            var f = new FileStream(ziel, FileMode.Open, FileAccess.Read, teilen);
+            var f = new FileStream(target, FileMode.Open, FileAccess.Read, divide);
             string h; using (var s = System.Security.Cryptography.SHA256.Create()) h = "sha256:" + BitConverter.ToString(s.ComputeHash(f)).Replace("-", "").ToLowerInvariant();
             if (h == d.digest) return f;
             f.Dispose();
-            throw new Meldung("The checksum does not match. Nothing was started.", "Die Prüfsumme stimmt nicht. Es wurde nichts gestartet.");
+            throw new UserError("The checksum does not match. Nothing was started.", "Die Prüfsumme stimmt nicht. Es wurde nichts gestartet.");
         }
 
-        public static void Installiere(string id, Action<string> zeile)
+        public static void Install(string id, Action<string> row)
         {
-            var r = Neueste(id); var d = Waehle(r, id);
-            ImOrdner(datei =>
+            var r = Latest(id); var d = Choose(r, id);
+            InFolder(file =>
             {
-                zeile(Sprache.T("Downloading " + d.name + " …", d.name + " wird geladen …"));
-                using (LadeGeprueft(d, datei, FileShare.Read))
+                row(Localization.T("Downloading " + d.name + " …", d.name + " wird geladen …"));
+                using (LoadVerified(d, file, FileShare.Read))
                 {
-                    Protokoll.Schreib("GitHub: " + Projekt(id) + " " + r.tag_name + " " + d.digest);
-                    Starte(datei, zeile);
+                    Log.Write("GitHub: " + Project(id) + " " + r.tag_name + " " + d.digest);
+                    Start(file, row);
                 }
             });
         }
 
-        // Ein eigener Ordner für einen Installer. Danach ist er weg, auch nach einem Fehler.
-        internal static void ImOrdner(Action<string> tu)
+        // A separate folder for an installer. Afterwards it is gone, after an error too.
+        internal static void InFolder(Action<string> perform)
         {
-            var ordner = Lage.NeuerOrdner("wut-" + Guid.NewGuid().ToString("N"), 60);
-            try { tu(Path.Combine(ordner, "setup.exe")); }
-            finally { try { Directory.Delete(ordner, true); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
+            var folder = AppLocation.NewFolder("wut-" + Guid.NewGuid().ToString("N"), 60);
+            try { perform(Path.Combine(folder, "setup.exe")); }
+            finally { try { Directory.Delete(folder, true); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
         }
 
-        internal static Func<string, int> Fuehre = datei => // Tests starten nie einen Installer.
+        internal static Func<string, int> Run = file => // Tests never start an installer.
         {
-            using (var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(datei) { UseShellExecute = false })) { p.WaitForExit(); return p.ExitCode; }
+            using (var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(file) { UseShellExecute = false })) { p.WaitForExit(); return p.ExitCode; }
         };
-        internal static void Starte(string datei, Action<string> zeile)
+        internal static void Start(string file, Action<string> row)
         {
-            zeile(Sprache.T("The installer is open. Follow the steps there.", "Der Installer ist geöffnet. Folge dort den Schritten."));
-            var code = Fuehre(datei);
-            // 3010 und 1641 heißen in Windows: fertig, ein Neustart fehlt noch.
-            if (code != 0 && code != 3010 && code != 1641) throw new Meldung("The installer was canceled or reported an error (code " + code + ").", "Der Installer wurde abgebrochen oder meldet einen Fehler (Code " + code + ").");
+            row(Localization.T("The installer is open. Follow the steps there.", "Der Installer ist geöffnet. Folge dort den Schritten."));
+            var code = Run(file);
+            // In Windows 3010 and 1641 mean: done, a restart is still missing.
+            if (code != 0 && code != 3010 && code != 1641) throw new UserError("The installer was canceled or reported an error (code " + code + ").", "Der Installer wurde abgebrochen oder meldet einen Fehler (Code " + code + ").");
         }
     }
 
-    // Ein Programm, dessen Version sich auf GitHub nicht prüfen ließ, und warum.
-    public class Ungeprueft { public string Name; public Exception Grund; }
+    // A program whose version could not be checked on GitHub, and why.
+    public class UnverifiedException { public string Name; public Exception Reason; }
 
-    // Updates für die Programme mit GitHub-Kennung. WinGet kennt sie nicht und ordnet sie teils nur nach dem Namen einem fremden Paket zu.
+    // Updates for the programs with a GitHub identifier. WinGet does not know them and partly matches them to a foreign package by name only.
     public static class GitHubUpdates
     {
-        // Woran der Installer eines Projekts zu erkennen ist: Name des Uninstall-Schlüssels, wenn er eindeutig ist, und Hersteller, wenn er einen einträgt.
-        // Ein leerer Hersteller heißt: Der Installer trägt nie einen ein. Steht dort einer, ist es ein fremdes Programm.
-        // Der Hersteller muss genau stimmen: "Battery Hub contributors" ist das fremde Battery Hub.
-        static readonly Dictionary<string, string[]> Kennzeichen = new Dictionary<string, string[]>
+        // How to recognize the installer of a project: name of the uninstall key if it is unambiguous, and vendor if it enters one.
+        // An empty vendor means: the installer never enters one. If there is one, it is a foreign program.
+        // The vendor has to match exactly: "Battery Hub contributors" is the foreign Battery Hub.
+        static readonly Dictionary<string, string[]> TagFormat = new Dictionary<string, string[]>
         {
             { "krisgfx9/Wireless-Device-Battery-Monitor", new[] { "{7E0B5C2A-3F4D-4C8E-9B61-2D5A8F1C4E93}_is1", "BatteryHub contributors" } },
             { "LewisOrton/tailremote", new[] { null, "TailRemote" } },
             { "nilszh/AirMirror", new[] { "{31AFA3D8-EA36-40DE-BA17-94CC616BF8D7}_is1", "AirMirror" } },
-            // Der Schlüssel heißt nur „AirDeck“. Deshalb zählt er bloß beim Benutzer und ohne Hersteller, so wie ihn das Setup anlegt.
+            // The key is just called "AirDeck". So it only counts for the user and without a vendor, the way the setup creates it.
             { "Hxze420/AirDeck", new[] { @"User\X64\AirDeck", "" } },
             { "PilzNagel/Sidekick-Monitor", new[] { "aae8d241-3176-5e88-b5ce-91816d5c40f7", null } }
         };
-        public static bool Bekannt(string id) { return Kennzeichen.ContainsKey(GitHub.Projekt(id)); }
+        public static bool Known(string id) { return TagFormat.ContainsKey(GitHub.Project(id)); }
 
-        // true: der Eintrag gehört zu diesem Programm, false: er gehört nicht dazu, null: gleicher Name ohne Hersteller, also unklar.
-        public static bool? Gehoert(ArpEintrag e, string[] p)
+        // true: the entry belongs to this program, false: it does not, null: same name without a vendor, so unclear.
+        public static bool? Belongs(ArpEntry e, string[] p)
         {
-            var k = Kennzeichen[GitHub.Projekt(p[0])];
-            if (k[0] != null && e.Arp.EndsWith("\\" + k[0], StringComparison.OrdinalIgnoreCase) && (k[1] != "" || string.IsNullOrEmpty(e.Hersteller))) return true;
+            var k = TagFormat[GitHub.Project(p[0])];
+            if (k[0] != null && e.Arp.EndsWith("\\" + k[0], StringComparison.OrdinalIgnoreCase) && (k[1] != "" || string.IsNullOrEmpty(e.Vendor))) return true;
             if (!e.Name.StartsWith(p[1], StringComparison.OrdinalIgnoreCase)) return false;
-            if (string.IsNullOrEmpty(e.Hersteller)) return null;
-            return k[1] != null && e.Hersteller.Equals(k[1], StringComparison.OrdinalIgnoreCase);
+            if (string.IsNullOrEmpty(e.Vendor)) return null;
+            return k[1] != null && e.Vendor.Equals(k[1], StringComparison.OrdinalIgnoreCase);
         }
 
-        // Verwirft WinGet-Zeilen, die eines dieser Programme meinen. WinGet nennt Namen und Version des installierten Eintrags.
-        // Heißt ein fremdes Programm genauso, zählt die Version. Ist auch sie gleich oder unbekannt, bleibt die Zeile weg.
-        public static List<ProgrammUpdate> Bereinige(IEnumerable<ProgrammUpdate> winget, IEnumerable<ArpEintrag> alle, IEnumerable<string[]> programme)
+        // Discards WinGet rows that mean one of these programs. WinGet states name and version of the installed entry.
+        // If a foreign program has the same name, the version counts. If that is equal or unknown too, the row is left out.
+        public static List<AppUpdate> Clean(IEnumerable<AppUpdate> winget, IEnumerable<ArpEntry> all, IEnumerable<string[]> programs)
         {
-            var eigene = programme.Where(p => GitHub.Ist(p[0])).ToList(); var da = alle.Where(e => e.Name != "" && !e.Versteckt).ToList();
+            var own = programs.Where(p => GitHub.Is(p[0])).ToList(); var present = all.Where(e => e.Name != "" && !e.Hidden).ToList();
             return winget.Where(u =>
             {
-                var gekuerzt = u.Name.EndsWith("…"); var name = u.Name.TrimEnd('…', ' ');
-                var gleich = da.Where(e => gekuerzt ? e.Name.StartsWith(name, StringComparison.OrdinalIgnoreCase) : e.Name.Equals(name, StringComparison.OrdinalIgnoreCase)).ToLookup(e => eigene.Any(p => Gehoert(e, p) != false));
-                return !gleich[true].Any() || (gleich[false].Any(e => Vergleiche(e.Version, u.Alt) == 0) && !gleich[true].Any(e => Vergleiche(e.Version, u.Alt) == 0));
+                var shortened = u.Name.EndsWith("…"); var name = u.Name.TrimEnd('…', ' ');
+                var same = present.Where(e => shortened ? e.Name.StartsWith(name, StringComparison.OrdinalIgnoreCase) : e.Name.Equals(name, StringComparison.OrdinalIgnoreCase)).ToLookup(e => own.Any(p => Belongs(e, p) != false));
+                return !same[true].Any() || (same[false].Any(e => Compare(e.Version, u.Old) == 0) && !same[true].Any(e => Compare(e.Version, u.Old) == 0));
             }).ToList();
         }
 
-        // Vergleicht Zahl für Zahl, fehlende Stellen zählen als 0. null, wenn eine Version nicht lesbar ist.
-        public static int? Vergleiche(string a, string b)
+        // Compares number by number, missing parts count as 0. null if a version is not readable.
+        public static int? Compare(string a, string b)
         {
-            var x = Zahlen(a); var y = Zahlen(b); if (x == null || y == null) return null;
+            var x = Numbers(a); var y = Numbers(b); if (x == null || y == null) return null;
             for (int i = 0; i < Math.Max(x.Length, y.Length); i++)
             {
                 var c = (i < x.Length ? x[i] : 0).CompareTo(i < y.Length ? y[i] : 0); if (c != 0) return c;
             }
             return 0;
         }
-        static int[] Zahlen(string s)
+        static int[] Numbers(string s)
         {
             var m = Regex.Match((s ?? "").Trim(), @"^v?([0-9]{1,9}(\.[0-9]{1,9})*)\z", RegexOptions.IgnoreCase);
             return m.Success ? m.Groups[1].Value.Split('.').Select(int.Parse).ToArray() : null;
         }
 
-        // Fragt nur für installierte Programme nach, alle gleichzeitig. Was nicht klappt oder zu lange dauert, landet in „offen“.
-        public static List<ProgrammUpdate> Suche(IEnumerable<ArpEintrag> alle, IEnumerable<string[]> programme, Func<string, GitHub.Release> neueste, int warten, List<Ungeprueft> offen)
+        // Asks only for installed programs, all at the same time. What fails or takes too long ends up in "isOpen".
+        public static List<AppUpdate> Search(IEnumerable<ArpEntry> all, IEnumerable<string[]> programs, Func<string, GitHub.Release> latest, int waiting, List<UnverifiedException> isOpen)
         {
-            var da = alle.ToList();
-            var l = programme.Where(p => GitHub.Ist(p[0])).Select(p => new { P = p, Alt = da.Where(e => Gehoert(e, p) == true).Select(e => e.Version).Aggregate((string)null, (a, b) => a == null || Vergleiche(b, a) > 0 ? b : a) })
-                .Where(x => x.Alt != null).Select(x => new { x.P, Frage = System.Threading.Tasks.Task.Run(() => Pruefe(x.P, x.Alt, neueste)) }).ToList();
-            System.Threading.Tasks.Task.WaitAll(l.Select(x => (System.Threading.Tasks.Task)x.Frage).ToArray(), warten);
-            var gut = new List<ProgrammUpdate>();
+            var present = all.ToList();
+            var l = programs.Where(p => GitHub.Is(p[0])).Select(p => new { P = p, Old = present.Where(e => Belongs(e, p) == true).Select(e => e.Version).Aggregate((string)null, (a, b) => a == null || Compare(b, a) > 0 ? b : a) })
+                .Where(x => x.Old != null).Select(x => new { x.P, Ask = System.Threading.Tasks.Task.Run(() => Check(x.P, x.Old, latest)) }).ToList();
+            System.Threading.Tasks.Task.WaitAll(l.Select(x => (System.Threading.Tasks.Task)x.Ask).ToArray(), waiting);
+            var good = new List<AppUpdate>();
             foreach (var x in l)
             {
-                var r = x.Frage.IsCompleted ? x.Frage.Result : Tuple.Create((Exception)new Meldung("GitHub did not answer in time.", "GitHub hat nicht rechtzeitig geantwortet."), (ProgrammUpdate)null);
-                if (r.Item1 != null) offen.Add(new Ungeprueft { Name = x.P[1], Grund = r.Item1 });
-                if (r.Item2 != null) gut.Add(r.Item2);
+                var r = x.Ask.IsCompleted ? x.Ask.Result : Tuple.Create((Exception)new UserError("GitHub did not answer in time.", "GitHub hat nicht rechtzeitig geantwortet."), (AppUpdate)null);
+                if (r.Item1 != null) isOpen.Add(new UnverifiedException { Name = x.P[1], Reason = r.Item1 });
+                if (r.Item2 != null) good.Add(r.Item2);
             }
-            return gut;
+            return good;
         }
-        // Der Fehler oder null, dazu das Update oder null. Nach einem Fehler gilt ein Update weiter, das schon bekannt war.
-        static Tuple<Exception, ProgrammUpdate> Pruefe(string[] p, string alt, Func<string, GitHub.Release> neueste)
+        // The error or null, plus the update or null. After an error an update that was already known stays valid.
+        static Tuple<Exception, AppUpdate> Check(string[] p, string old, Func<string, GitHub.Release> latest)
         {
             try
             {
-                return Tuple.Create((Exception)null, Neuer(p, alt, neueste(p[0])));
+                return Tuple.Create((Exception)null, Newer(p, old, latest(p[0])));
             }
-            // Ein Fehler hier darf die übrige Liste nie verhindern.
+            // An error here must never prevent the rest of the list.
             catch (Exception x)
             {
-                Protokoll.Schreib("GitHub-Update " + p[1] + ": " + x.Message); var g = GitHub.Gemerkt(p[0]);
-                return Tuple.Create(x, g == null || Vergleiche(g.tag_name, alt) == null ? null : Neuer(p, alt, g));
+                Log.Write("GitHub-Update " + p[1] + ": " + x.Message); var g = GitHub.Remembered(p[0]);
+                return Tuple.Create(x, g == null || Compare(g.tag_name, old) == null ? null : Newer(p, old, g));
             }
         }
-        static ProgrammUpdate Neuer(string[] p, string alt, GitHub.Release r)
+        static AppUpdate Newer(string[] p, string old, GitHub.Release r)
         {
-            var c = Vergleiche(r.tag_name, alt);
-            if (c == null) throw new Meldung("Version not readable: " + alt + " and " + r.tag_name, "Version nicht lesbar: " + alt + " und " + r.tag_name);
+            var c = Compare(r.tag_name, old);
+            if (c == null) throw new UserError("Version not readable: " + old + " and " + r.tag_name, "Version nicht lesbar: " + old + " und " + r.tag_name);
             if (c <= 0) return null;
-            // Gemerkt wird nur, was einen passenden Installer hatte. Vor dem Installieren wird ohnehin neu gefragt.
-            if (r.assets != null) GitHub.Waehle(r, p[0]);
-            return new ProgrammUpdate { Id = p[0], Name = p[1], Alt = alt, Neu = r.tag_name.Trim().TrimStart('v', 'V') };
+            // Only what had a matching installer is remembered. Before installing it asks anew anyway.
+            if (r.assets != null) GitHub.Choose(r, p[0]);
+            return new AppUpdate { Id = p[0], Name = p[1], Old = old, New = r.tag_name.Trim().TrimStart('v', 'V') };
         }
 
-        // Alles für die Seite „Programm-Updates“. GitHub wird gefragt, während WinGet noch sucht. „frisch“: Der Nutzer hat die Suche selbst gestartet.
-        public static List<ProgrammUpdate> Alle(IEnumerable<string[]> programme, List<Ungeprueft> offen, bool frisch)
+        // Everything for the "Program updates" page. GitHub is asked while WinGet is still searching. "latestList": the user started the search.
+        public static List<AppUpdate> All(IEnumerable<string[]> programs, List<UnverifiedException> isOpen, bool latestList)
         {
-            var da = Installierte.Alle(); var liste = programme.ToList();
-            var g = System.Threading.Tasks.Task.Run(() => Suche(da, liste, id => frisch ? GitHub.Neueste(id, 8000) : GitHub.NeuesteOderGemerkt(id, 8000), 12000, offen));
-            var w = Bereinige(Winget.Updates(), da, liste);
-            return w.Concat(g.Result).OrderBy(u => u.Name, AbisZ.Regel).ToList();
+            var present = InstalledApps.All(); var list = programs.ToList();
+            var g = System.Threading.Tasks.Task.Run(() => Search(present, list, id => latestList ? GitHub.Latest(id, 8000) : GitHub.LatestOrRemembered(id, 8000), 12000, isOpen));
+            var w = Clean(Winget.Updates(), present, list);
+            return w.Concat(g.Result).OrderBy(u => u.Name, LetterGroups.Rule).ToList();
         }
     }
 
-    // Das .NET SDK bringt die Desktop-Laufzeit mit, trägt sie aber nicht unter den Programmen ein. Dann zählt der Ordner.
-    public static class Laufzeit
+    // The .NET SDK brings the desktop runtime along but does not list it among the programs. Then the folder counts.
+    public static class Runtimes
     {
-        const string Kennung = "Microsoft.DotNet.DesktopRuntime.";
-        public static readonly string Ordner = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), @"dotnet\shared\Microsoft.WindowsDesktop.App");
-        public static bool Da(string id, string ordner = null)
+        const string Identifier = "Microsoft.DotNet.DesktopRuntime.";
+        public static readonly string Folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), @"dotnet\shared\Microsoft.WindowsDesktop.App");
+        public static bool Present(string id, string folder = null)
         {
-            ordner = ordner ?? Ordner;
-            return id.StartsWith(Kennung) && Directory.Exists(ordner) && Directory.GetDirectories(ordner, id.Substring(Kennung.Length) + ".*").Length > 0;
+            folder = folder ?? Folder;
+            return id.StartsWith(Identifier) && Directory.Exists(folder) && Directory.GetDirectories(folder, id.Substring(Identifier.Length) + ".*").Length > 0;
         }
     }
 
     public static class WindowsApps
     {
-        public static HashSet<string> Vorhanden(bool alleNutzer)
+        public static HashSet<string> Existing(bool allUsers)
         {
-            var t = Ausfuehrer.PowerShell("Get-AppxPackage " + (alleNutzer ? "-AllUsers " : "") + "| ForEach-Object Name | Sort-Object -Unique", null);
+            var t = Runner.PowerShell("Get-AppxPackage " + (allUsers ? "-AllUsers " : "") + "| ForEach-Object Name | Sort-Object -Unique", null);
             return new HashSet<string>(t.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries).Select(s => s.Trim()), StringComparer.OrdinalIgnoreCase);
         }
-        // Wann die Pakete installiert wurden. Windows nennt es je Paket, sonst zählt die letzte Änderung des Paketordners.
-        public static Dictionary<string, Datum> Daten(IEnumerable<string> namen)
+        // When the packages were installed. Windows states it per package, otherwise the last change of the package folder counts.
+        public static Dictionary<string, DateFormat> Data(IEnumerable<string> names)
         {
-            var l = new HashSet<string>(namen, StringComparer.OrdinalIgnoreCase); var zeiten = Zeiten(l);
-            return l.ToDictionary(n => n, n => Datum.Aus(zeiten[n].Select(z => Datum.Aus(z, false)).Concat(Ordner(n).Select(OrdnerDatum))), StringComparer.OrdinalIgnoreCase);
+            var l = new HashSet<string>(names, StringComparer.OrdinalIgnoreCase); var times = Times(l);
+            return l.ToDictionary(n => n, n => DateFormat.From(times[n].Select(z => DateFormat.From(z, false)).Concat(Folder(n).Select(FolderDate))), StringComparer.OrdinalIgnoreCase);
         }
-        internal static Datum OrdnerDatum(string ordner)
+        internal static DateFormat FolderDate(string folder)
         {
-            // Fehlt der Ordner, nennt Windows das Jahr 1601. Das fällt in Datum.Aus heraus.
-            try { return Datum.Aus(Directory.GetLastWriteTime(ordner), true); } catch (IOException) { return null; } catch (UnauthorizedAccessException) { return null; } catch (ArgumentException) { return null; } catch (NotSupportedException) { return null; }
+            // If the folder is missing, Windows states the year 1601. DateFormat.From sorts that out.
+            try { return DateFormat.From(Directory.GetLastWriteTime(folder), true); } catch (IOException) { return null; } catch (UnauthorizedAccessException) { return null; } catch (ArgumentException) { return null; } catch (NotSupportedException) { return null; }
         }
-        static IEnumerable<string> Ordner(string name)
+        static IEnumerable<string> Folder(string name)
         {
             var l = new List<string>();
             try
             {
-                using (var k = Registry.CurrentUser.OpenSubKey(Symbole.Pakete))
+                using (var k = Registry.CurrentUser.OpenSubKey(IconStore.Packages))
                     if (k != null) foreach (var n in k.GetSubKeyNames().Where(x => x.StartsWith(name + "_", StringComparison.OrdinalIgnoreCase))) using (var u = k.OpenSubKey(n)) { var o = u == null ? null : u.GetValue("PackageRootFolder") as string; if (!string.IsNullOrEmpty(o)) l.Add(o); }
             }
             catch (IOException) { } catch (UnauthorizedAccessException) { } catch (System.Security.SecurityException) { }
             return l;
         }
-        // Die Paketverwaltung von Windows, ohne Verweis beim Bauen angesprochen. Klappt etwas nicht, fehlt nur das Datum.
-        static ILookup<string, DateTime> Zeiten(ICollection<string> namen)
+        // The package manager of Windows, used without a reference at build time. If something fails, only the date is missing.
+        static ILookup<string, DateTime> Times(ICollection<string> names)
         {
             var l = new List<KeyValuePair<string, DateTime>>();
             try
             {
-                Func<string, string, Type> art = (raum, name) => Type.GetType(raum + "." + name + ", " + raum + ", ContentType=WindowsRuntime", true);
-                var verwaltung = art("Windows.Management.Deployment", "PackageManager"); var paket = art("Windows.ApplicationModel", "Package"); var kennung = art("Windows.ApplicationModel", "PackageId");
-                foreach (var p in (System.Collections.IEnumerable)verwaltung.GetMethod("FindPackagesForUser", new[] { typeof(string) }).Invoke(Activator.CreateInstance(verwaltung), new object[] { "" }))
+                Func<string, string, Type> kind = (room, name) => Type.GetType(room + "." + name + ", " + room + ", ContentType=WindowsRuntime", true);
+                var management = kind("Windows.Management.Deployment", "PackageManager"); var package = kind("Windows.ApplicationModel", "Package"); var identifier = kind("Windows.ApplicationModel", "PackageId");
+                foreach (var p in (System.Collections.IEnumerable)management.GetMethod("FindPackagesForUser", new[] { typeof(string) }).Invoke(Activator.CreateInstance(management), new object[] { "" }))
                 {
-                    try { var n = (string)kennung.GetProperty("Name").GetValue(paket.GetProperty("Id").GetValue(p, null), null); if (namen.Contains(n)) l.Add(new KeyValuePair<string, DateTime>(n, ((DateTimeOffset)paket.GetProperty("InstalledDate").GetValue(p, null)).LocalDateTime)); }
-                    catch (System.Reflection.TargetInvocationException) { } // ein beschädigtes Paket
+                    try { var n = (string)identifier.GetProperty("Name").GetValue(package.GetProperty("Id").GetValue(p, null), null); if (names.Contains(n)) l.Add(new KeyValuePair<string, DateTime>(n, ((DateTimeOffset)package.GetProperty("InstalledDate").GetValue(p, null)).LocalDateTime)); }
+                    catch (System.Reflection.TargetInvocationException) { } // a damaged package
                 }
             }
-            catch (Exception x) { Protokoll.Schreib(Sprache.T("Install dates of the apps: ", "Installationsdaten der Apps: ") + x.Message); }
+            catch (Exception x) { Log.Write(Localization.T("Install dates of the apps: ", "Installationsdaten der Apps: ") + x.Message); }
             return l.ToLookup(x => x.Key, x => x.Value, StringComparer.OrdinalIgnoreCase);
         }
-        public static void Entferne(string name) { Ausfuehrer.PowerShell(Skript(name), null); }
-        // Steht genauso im Installationspaket. Jede Zeile ist eine ganze Anweisung.
-        internal static string Skript(string name)
+        public static void Remove(string name) { Runner.PowerShell(Script(name), null); }
+        // Is in the install package exactly like this. Every line is a whole statement.
+        internal static string Script(string name)
         {
-            if (!Winget.Gueltig(name)) throw new ArgumentException(Sprache.T("Invalid app name: ", "Ungültiger App-Name: ") + name);
-            return "Get-AppxPackage -AllUsers -Name '" + name + "' | Remove-AppxPackage -AllUsers\nGet-AppxProvisionedPackage -Online | Where-Object DisplayName -eq '" + name + "' | Remove-AppxProvisionedPackage -Online -AllUsers | Out-Null\nif (Get-AppxPackage -Name '" + name + "') { throw '" + Sprache.T("Windows does not allow removing this app.", "Windows lässt diese App nicht entfernen.") + "' }";
+            if (!Winget.Valid(name)) throw new ArgumentException(Localization.T("Invalid app name: ", "Ungültiger App-Name: ") + name);
+            return "Get-AppxPackage -AllUsers -Name '" + name + "' | Remove-AppxPackage -AllUsers\nGet-AppxProvisionedPackage -Online | Where-Object DisplayName -eq '" + name + "' | Remove-AppxProvisionedPackage -Online -AllUsers | Out-Null\nif (Get-AppxPackage -Name '" + name + "') { throw '" + Localization.T("Windows does not allow removing this app.", "Windows lässt diese App nicht entfernen.") + "' }";
         }
     }
 
-    public class Muell { public string Id; public Func<string> Name, Text, Ort; public int Risiko; public long Groesse; public Func<long> Messe; public Action Loesche; }
+    public class Junk { public string Id; public Func<string> Name, Text, Location; public int Risk; public long Size; public Func<long> Measure; public Action Delete; }
 
-    public static class Aufraeumen
+    public static class Cleanup
     {
         [StructLayout(LayoutKind.Sequential)]
-        struct Korb { public int Laenge; public long Groesse; public long Anzahl; }
+        struct BinInfo { public int Length; public long Size; public long Total; }
         [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
-        static extern int SHQueryRecycleBin(string pfad, ref Korb k);
+        static extern int SHQueryRecycleBin(string path, ref BinInfo k);
         [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
-        static extern int SHEmptyRecycleBin(IntPtr fenster, string pfad, int flags);
+        static extern int SHEmptyRecycleBin(IntPtr window, string path, int flags);
 
-        public static List<Muell> Liste()
+        public static List<Junk> List()
         {
             var win = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
             var temp = new[] { Path.GetTempPath(), Path.Combine(win, "Temp") };
             var update = Path.Combine(win, @"SoftwareDistribution\Download");
-            var bilder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Microsoft\Windows\Explorer");
-            var alt = Path.Combine(Path.GetPathRoot(win), "Windows.old");
-            var gestern = DateTime.Now.AddDays(-1);
-            return new List<Muell>
+            var images = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Microsoft\Windows\Explorer");
+            var old = Path.Combine(Path.GetPathRoot(win), "Windows.old");
+            var yesterday = DateTime.Now.AddDays(-1);
+            return new List<Junk>
             {
-                new Muell { Id = "temp", Name = () => Sprache.T("Temporary files", "Temporäre Dateien"), Text = () => Sprache.T("Program leftovers, older than one day", "Reste von Programmen, älter als ein Tag"), Ort = () => string.Join("\n", temp),
-                    Messe = () => temp.Sum(o => Gehe(o, "*", gestern, false)), Loesche = () => { foreach (var o in temp) Gehe(o, "*", gestern, true); } },
-                new Muell { Id = "update", Name = () => Sprache.T("Update leftovers", "Update-Reste"), Text = () => Sprache.T("Downloaded installation files from Windows Update", "Heruntergeladene Installationsdateien von Windows Update"), Ort = () => update + Sprache.T("\nStopped for this: ", "\nDafür angehalten: ") + "wuauserv, bits",
-                    Messe = () => Gehe(update, "*", DateTime.MaxValue, false),
-                    Loesche = () => { Ausfuehrer.PowerShell("Stop-Service wuauserv,bits -Force", null); try { Gehe(update, "*", DateTime.MaxValue, true); } finally { Ausfuehrer.PowerShell("Start-Service bits -ErrorAction SilentlyContinue", null); } } },
-                new Muell { Id = "bilder", Name = () => Sprache.T("Thumbnails", "Miniaturansichten"), Text = () => Sprache.T("Windows creates them again when needed", "Windows legt sie bei Bedarf neu an"), Ort = () => Path.Combine(bilder, "thumbcache_*.db"),
-                    Messe = () => Gehe(bilder, "thumbcache_*.db", DateTime.MaxValue, false), Loesche = () => Gehe(bilder, "thumbcache_*.db", DateTime.MaxValue, true) },
-                new Muell { Id = "korb", Name = () => Sprache.T("Recycle Bin", "Papierkorb"), Text = () => Sprache.T("Its contents can't be recovered afterwards", "Der Inhalt lässt sich danach nicht wiederherstellen"), Ort = () => Sprache.T("Recycle Bin on all drives", "Papierkorb auf allen Laufwerken"), Risiko = 1,
-                    Messe = () => { var k = new Korb { Laenge = Marshal.SizeOf(typeof(Korb)) }; return SHQueryRecycleBin(null, ref k) == 0 ? k.Groesse : 0; },
-                    Loesche = () => { var r = SHEmptyRecycleBin(IntPtr.Zero, null, 7); if (r != 0) throw new Meldung("The Recycle Bin could not be emptied (code 0x" + r.ToString("X8") + ").", "Der Papierkorb ließ sich nicht leeren (Code 0x" + r.ToString("X8") + ")."); } },
-                new Muell { Id = "windowsalt", Name = () => Sprache.T("Previous Windows version", "Vorherige Windows-Version"), Text = () => Sprache.T("You can't go back to the old version afterwards", "Danach kannst du nicht mehr zur alten Version zurück"), Ort = () => alt + Sprache.T("\nCommand: ", "\nBefehl: ") + "cleanmgr.exe /sagerun:417", Risiko = 1,
-                    Messe = () => Gehe(alt, "*", DateTime.MaxValue, false),
-                    Loesche = () => { // Die Datenträgerbereinigung hat als Einzige die nötigen Rechte dafür.
-                        Registrierung.Schreib(@"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\VolumeCaches\Previous Installations", "StateFlags0417", 2, RegistryValueKind.DWord);
-                        Ausfuehrer.Starte(Ausfuehrer.System32("cleanmgr.exe"), "/sagerun:417", null);
-                        if (Directory.Exists(alt)) throw new Meldung("Windows did not delete the old version completely.", "Windows hat die alte Version nicht vollständig gelöscht."); } }
+                new Junk { Id = "temp", Name = () => Localization.T("Temporary files", "Temporäre Dateien"), Text = () => Localization.T("Program leftovers, older than one day", "Reste von Programmen, älter als ein Tag"), Location = () => string.Join("\n", temp),
+                    Measure = () => temp.Sum(o => Go(o, "*", yesterday, false)), Delete = () => { foreach (var o in temp) Go(o, "*", yesterday, true); } },
+                new Junk { Id = "update", Name = () => Localization.T("Update leftovers", "Update-Reste"), Text = () => Localization.T("Downloaded installation files from Windows Update", "Heruntergeladene Installationsdateien von Windows Update"), Location = () => update + Localization.T("\nStopped for this: ", "\nDafür angehalten: ") + "wuauserv, bits",
+                    Measure = () => Go(update, "*", DateTime.MaxValue, false),
+                    Delete = () => { Runner.PowerShell("Stop-Service wuauserv,bits -Force", null); try { Go(update, "*", DateTime.MaxValue, true); } finally { Runner.PowerShell("Start-Service bits -ErrorAction SilentlyContinue", null); } } },
+                new Junk { Id = "bilder", Name = () => Localization.T("Thumbnails", "Miniaturansichten"), Text = () => Localization.T("Windows creates them again when needed", "Windows legt sie bei Bedarf neu an"), Location = () => Path.Combine(images, "thumbcache_*.db"),
+                    Measure = () => Go(images, "thumbcache_*.db", DateTime.MaxValue, false), Delete = () => Go(images, "thumbcache_*.db", DateTime.MaxValue, true) },
+                new Junk { Id = "korb", Name = () => Localization.T("Recycle Bin", "Papierkorb"), Text = () => Localization.T("Its contents can't be recovered afterwards", "Der Inhalt lässt sich danach nicht wiederherstellen"), Location = () => Localization.T("Recycle Bin on all drives", "Papierkorb auf allen Laufwerken"), Risk = 1,
+                    Measure = () => { var k = new BinInfo { Length = Marshal.SizeOf(typeof(BinInfo)) }; return SHQueryRecycleBin(null, ref k) == 0 ? k.Size : 0; },
+                    Delete = () => { var r = SHEmptyRecycleBin(IntPtr.Zero, null, 7); if (r != 0) throw new UserError("The Recycle Bin could not be emptied (code 0x" + r.ToString("X8") + ").", "Der Papierkorb ließ sich nicht leeren (Code 0x" + r.ToString("X8") + ")."); } },
+                new Junk { Id = "windowsalt", Name = () => Localization.T("Previous Windows version", "Vorherige Windows-Version"), Text = () => Localization.T("You can't go back to the old version afterwards", "Danach kannst du nicht mehr zur alten Version zurück"), Location = () => old + Localization.T("\nCommand: ", "\nBefehl: ") + "cleanmgr.exe /sagerun:417", Risk = 1,
+                    Measure = () => Go(old, "*", DateTime.MaxValue, false),
+                    Delete = () => { // Only Disk Cleanup has the rights needed for this.
+                        RegistryAccess.Write(@"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\VolumeCaches\Previous Installations", "StateFlags0417", 2, RegistryValueKind.DWord);
+                        Runner.Start(Runner.System32("cleanmgr.exe"), "/sagerun:417", null);
+                        if (Directory.Exists(old)) throw new UserError("Windows did not delete the old version completely.", "Windows hat die alte Version nicht vollständig gelöscht."); } }
             };
         }
 
-        // Misst oder löscht. Verknüpfte Ordner werden nie betreten, Dateien in Benutzung bleiben liegen.
-        public static long Gehe(string ordner, string muster, DateTime vor, bool loeschen)
+        // Measures or deletes. Linked folders are never entered, files in use are left alone.
+        public static long Go(string folder, string pattern, DateTime prepare, bool delete)
         {
-            long summe = 0;
-            var o = new DirectoryInfo(ordner);
+            long hash = 0;
+            var o = new DirectoryInfo(folder);
             if (!o.Exists || (o.Attributes & FileAttributes.ReparsePoint) != 0) return 0;
             try
             {
-                foreach (var f in o.GetFiles(muster))
+                foreach (var f in o.GetFiles(pattern))
                 {
                     try
                     {
-                        if ((f.Attributes & FileAttributes.ReparsePoint) != 0 || f.LastWriteTime >= vor || f.CreationTime >= vor) continue;
+                        if ((f.Attributes & FileAttributes.ReparsePoint) != 0 || f.LastWriteTime >= prepare || f.CreationTime >= prepare) continue;
                         var g = f.Length;
-                        if (loeschen) { f.IsReadOnly = false; f.Delete(); }
-                        summe += g;
+                        if (delete) { f.IsReadOnly = false; f.Delete(); }
+                        hash += g;
                     }
                     catch (IOException) { }
                     catch (UnauthorizedAccessException) { }
                 }
-                if (muster == "*") foreach (var u in o.GetDirectories())
+                if (pattern == "*") foreach (var u in o.GetDirectories())
                 {
                     if ((u.Attributes & FileAttributes.ReparsePoint) != 0) continue;
-                    var alt = u.CreationTime < vor;
-                    summe += Gehe(u.FullName, muster, vor, loeschen);
-                    if (loeschen && alt) try { u.Delete(); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+                    var old = u.CreationTime < prepare;
+                    hash += Go(u.FullName, pattern, prepare, delete);
+                    if (delete && old) try { u.Delete(); } catch (IOException) { } catch (UnauthorizedAccessException) { }
                 }
             }
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }
-            return summe;
+            return hash;
         }
     }
 
-    public class Geraet { public string Modell, Hersteller, Url; public Func<string> Art, Angaben, Treiber; public bool Fehlt, Laufwerk; public string Titel { get { return Modell ?? Sprache.T("Unknown device", "Unbekanntes Gerät"); } } }
+    public class Device { public string Model, Vendor, Url; public Func<string> Kind, Details, Drivers; public bool Missing, Drive; public string Title { get { return Model ?? Localization.T("Unknown device", "Unbekanntes Gerät"); } } }
 
     public static class Hardware
     {
-        static List<Dictionary<string, object>> Frage(string bereich, string wql)
+        static List<Dictionary<string, object>> Ask(string region, string wql)
         {
             var l = new List<Dictionary<string, object>>();
             try
             {
-                using (var s = new ManagementObjectSearcher(bereich, wql))
+                using (var s = new ManagementObjectSearcher(region, wql))
                 using (var c = s.Get())
                     foreach (ManagementBaseObject o in c) using (o)
                         l.Add(o.Properties.Cast<PropertyData>().ToDictionary(p => p.Name, p => p.Value));
             }
-            catch (ManagementException x) { Protokoll.Schreib("Hardware: " + x.Message + " " + wql); }
+            catch (ManagementException x) { Log.Write("Hardware: " + x.Message + " " + wql); }
             return l;
         }
         static string T(Dictionary<string, object> d, string k) { object v; return d.TryGetValue(k, out v) && v != null ? Regex.Replace(Convert.ToString(v, System.Globalization.CultureInfo.InvariantCulture), @"\s+", " ").Trim() : ""; }
         static double Z(Dictionary<string, object> d, string k) { double v; return double.TryParse(T(d, k), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out v) ? v : 0; }
-        static Func<string> Fest(string s) { return () => s; } // in beiden Sprachen gleich
-        static string Kurz(string s) { return Regex.Replace(Regex.Replace(s, @"\((R|TM|C)\)|®|™", "", RegexOptions.IgnoreCase), @"\s+", " ").Trim(); }
+        static Func<string> Fixed(string s) { return () => s; } // the same in both languages
+        static string Short(string s) { return Regex.Replace(Regex.Replace(s, @"\((R|TM|C)\)|®|™", "", RegexOptions.IgnoreCase), @"\s+", " ").Trim(); }
 
         public static string NvidiaVersion(string v)
         {
@@ -742,104 +742,104 @@ namespace WinUtilityTools
             return z.Length < 5 ? v : z.Substring(z.Length - 5, 3) + "." + z.Substring(z.Length - 2);
         }
 
-        public static void Verlinke(Geraet g, string hersteller, Hersteller[] liste)
+        public static void Link(Device g, string vendor, Vendor[] list)
         {
-            var h = liste.FirstOrDefault(x => Regex.IsMatch(hersteller, @"\b" + Regex.Escape(x.suche), RegexOptions.IgnoreCase));
+            var h = list.FirstOrDefault(x => Regex.IsMatch(vendor, @"\b" + Regex.Escape(x.search), RegexOptions.IgnoreCase));
             if (h == null) return;
-            g.Hersteller = h.name;
-            g.Url = h.url.Replace("{0}", Uri.EscapeDataString(g.Modell));
+            g.Vendor = h.name;
+            g.Url = h.url.Replace("{0}", Uri.EscapeDataString(g.Model));
         }
 
-        public static List<Geraet> Lies()
+        public static List<Device> Read()
         {
-            var hl = Json.Lade<Hersteller[]>("vendors.json");
-            var l = new List<Geraet>();
-            Action<Geraet, string> dazu = (g, h) => { Verlinke(g, h, hl); l.Add(g); };
-            var treiber = Frage(@"root\cimv2", "SELECT DeviceID,DriverVersion,DriverDate FROM Win32_PnPSignedDriver WHERE DeviceClass='DISPLAY' OR DeviceClass='NET' OR DeviceClass='MEDIA'")
+            var hl = Json.Load<Vendor[]>("vendors.json");
+            var l = new List<Device>();
+            Action<Device, string> add = (g, h) => { Link(g, h, hl); l.Add(g); };
+            var drivers = Ask(@"root\cimv2", "SELECT DeviceID,DriverVersion,DriverDate FROM Win32_PnPSignedDriver WHERE DeviceClass='DISPLAY' OR DeviceClass='NET' OR DeviceClass='MEDIA'")
                 .GroupBy(d => T(d, "DeviceID").ToUpperInvariant()).ToDictionary(g => g.Key, g => g.First());
-            Func<string, string> vom = dat => dat.Length > 7 ? Sprache.T(" from ", " vom ") + Zeit.Datum(ManagementDateTimeConverter.ToDateTime(dat)) : "";
-            Func<string, bool, Func<string>> stand = (id, nv) =>
+            Func<string, string> from = dat => dat.Length > 7 ? Localization.T(" from ", " vom ") + Clock.Date(ManagementDateTimeConverter.ToDateTime(dat)) : "";
+            Func<string, bool, Func<string>> state = (id, nv) =>
             {
                 Dictionary<string, object> d;
-                if (!treiber.TryGetValue(id.ToUpperInvariant(), out d) || T(d, "DriverVersion") == "") return null;
+                if (!drivers.TryGetValue(id.ToUpperInvariant(), out d) || T(d, "DriverVersion") == "") return null;
                 var v = T(d, "DriverVersion"); var dat = T(d, "DriverDate");
-                if (nv) v = NvidiaVersion(v); return () => Sprache.T("Driver ", "Treiber ") + v + vom(dat);
+                if (nv) v = NvidiaVersion(v); return () => Localization.T("Driver ", "Treiber ") + v + from(dat);
             };
 
-            foreach (var d in Frage(@"root\cimv2", "SELECT Caption,OSArchitecture FROM Win32_OperatingSystem"))
-                l.Add(new Geraet { Art = () => Sprache.T("System", "System"), Modell = T(d, "Caption").Replace("Microsoft ", ""), Angaben = () => "Version " + Registrierung.Lies(@"HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion", "DisplayVersion") + ", " + (T(d, "OSArchitecture").StartsWith("ARM") ? "ARM, " : "") + (Environment.Is64BitOperatingSystem ? "64" : "32") + Sprache.T("-bit", "-Bit") });
+            foreach (var d in Ask(@"root\cimv2", "SELECT Caption,OSArchitecture FROM Win32_OperatingSystem"))
+                l.Add(new Device { Kind = () => Localization.T("System", "System"), Model = T(d, "Caption").Replace("Microsoft ", ""), Details = () => "Version " + RegistryAccess.Read(@"HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion", "DisplayVersion") + ", " + (T(d, "OSArchitecture").StartsWith("ARM") ? "ARM, " : "") + (Environment.Is64BitOperatingSystem ? "64" : "32") + Localization.T("-bit", "-Bit") });
 
-            var bios = Frage(@"root\cimv2", "SELECT SMBIOSBIOSVersion,ReleaseDate FROM Win32_BIOS").FirstOrDefault();
-            Func<string> biosText = () => bios == null ? "" : "BIOS " + T(bios, "SMBIOSBIOSVersion") + vom(T(bios, "ReleaseDate"));
-            foreach (var d in Frage(@"root\cimv2", "SELECT Manufacturer,Product FROM Win32_BaseBoard").Take(1))
+            var bios = Ask(@"root\cimv2", "SELECT SMBIOSBIOSVersion,ReleaseDate FROM Win32_BIOS").FirstOrDefault();
+            Func<string> biosText = () => bios == null ? "" : "BIOS " + T(bios, "SMBIOSBIOSVersion") + from(T(bios, "ReleaseDate"));
+            foreach (var d in Ask(@"root\cimv2", "SELECT Manufacturer,Product FROM Win32_BaseBoard").Take(1))
             {
-                var g = new Geraet { Art = () => Sprache.T("Motherboard", "Mainboard"), Modell = T(d, "Product"), Angaben = biosText };
-                dazu(g, T(d, "Manufacturer"));
-                g.Modell = (g.Hersteller ?? T(d, "Manufacturer")) + " " + g.Modell;
+                var g = new Device { Kind = () => Localization.T("Motherboard", "Mainboard"), Model = T(d, "Product"), Details = biosText };
+                add(g, T(d, "Manufacturer"));
+                g.Model = (g.Vendor ?? T(d, "Manufacturer")) + " " + g.Model;
             }
-            var speicher = new Dictionary<string, double>();
+            var store = new Dictionary<string, double>();
             using (var k = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}"))
                 if (k != null) foreach (var n in k.GetSubKeyNames().Where(x => Regex.IsMatch(x, @"^\d{4}$")))
-                    try { using (var u = k.OpenSubKey(n)) { var q = u.GetValue("HardwareInformation.qwMemorySize"); if (q is long) speicher[Convert.ToString(u.GetValue("DriverDesc"))] = (long)q; } }
+                    try { using (var u = k.OpenSubKey(n)) { var q = u.GetValue("HardwareInformation.qwMemorySize"); if (q is long) store[Convert.ToString(u.GetValue("DriverDesc"))] = (long)q; } }
                     catch (System.Security.SecurityException) { }
-            foreach (var d in Frage(@"root\cimv2", "SELECT Name,AdapterCompatibility,PNPDeviceID,AdapterRAM FROM Win32_VideoController").Where(x => T(x, "PNPDeviceID").StartsWith("PCI", StringComparison.OrdinalIgnoreCase)))
+            foreach (var d in Ask(@"root\cimv2", "SELECT Name,AdapterCompatibility,PNPDeviceID,AdapterRAM FROM Win32_VideoController").Where(x => T(x, "PNPDeviceID").StartsWith("PCI", StringComparison.OrdinalIgnoreCase)))
             {
-                double b; if (!speicher.TryGetValue(T(d, "Name"), out b)) b = Z(d, "AdapterRAM");
+                double b; if (!store.TryGetValue(T(d, "Name"), out b)) b = Z(d, "AdapterRAM");
                 var nv = T(d, "Name").IndexOf("nvidia", StringComparison.OrdinalIgnoreCase) >= 0;
-                dazu(new Geraet { Art = () => Sprache.T("Graphics card", "Grafikkarte"), Modell = Kurz(T(d, "Name")), Angaben = () => b > 0 ? Math.Round(b / 1073741824, 1).ToString(Sprache.Kultur) + Sprache.T(" GB memory", " GB Speicher") : "", Treiber = stand(T(d, "PNPDeviceID"), nv) }, T(d, "AdapterCompatibility") + " " + T(d, "Name"));
+                add(new Device { Kind = () => Localization.T("Graphics card", "Grafikkarte"), Model = Short(T(d, "Name")), Details = () => b > 0 ? Math.Round(b / 1073741824, 1).ToString(Localization.Culture) + Localization.T(" GB memory", " GB Speicher") : "", Drivers = state(T(d, "PNPDeviceID"), nv) }, T(d, "AdapterCompatibility") + " " + T(d, "Name"));
             }
-            foreach (var d in Frage(@"root\cimv2", "SELECT Name,Manufacturer,NumberOfCores,NumberOfLogicalProcessors,SocketDesignation FROM Win32_Processor"))
-                dazu(new Geraet { Art = () => Sprache.T("Processor", "Prozessor"), Modell = Regex.Replace(Kurz(T(d, "Name")), @" (\d+-Core Processor|CPU @.*)$", ""), Angaben = () => Sprache.Anzahl((int)Z(d, "NumberOfCores"), "core", "cores", "Kern", "Kerne") + ", " + T(d, "NumberOfLogicalProcessors") + Sprache.T(" threads, socket ", " Threads, Sockel ") + T(d, "SocketDesignation") }, T(d, "Name") + " " + T(d, "Manufacturer"));
-            foreach (var g in Frage(@"root\cimv2", "SELECT Manufacturer,PartNumber,Capacity,ConfiguredClockSpeed,SMBIOSMemoryType FROM Win32_PhysicalMemory").GroupBy(d => T(d, "Manufacturer") + "|" + T(d, "PartNumber") + "|" + T(d, "Capacity")))
+            foreach (var d in Ask(@"root\cimv2", "SELECT Name,Manufacturer,NumberOfCores,NumberOfLogicalProcessors,SocketDesignation FROM Win32_Processor"))
+                add(new Device { Kind = () => Localization.T("Processor", "Prozessor"), Model = Regex.Replace(Short(T(d, "Name")), @" (\d+-Core Processor|CPU @.*)$", ""), Details = () => Localization.Total((int)Z(d, "NumberOfCores"), "core", "cores", "Kern", "Kerne") + ", " + T(d, "NumberOfLogicalProcessors") + Localization.T(" threads, socket ", " Threads, Sockel ") + T(d, "SocketDesignation") }, T(d, "Name") + " " + T(d, "Manufacturer"));
+            foreach (var g in Ask(@"root\cimv2", "SELECT Manufacturer,PartNumber,Capacity,ConfiguredClockSpeed,SMBIOSMemoryType FROM Win32_PhysicalMemory").GroupBy(d => T(d, "Manufacturer") + "|" + T(d, "PartNumber") + "|" + T(d, "Capacity")))
             {
-                var d = g.First(); var typ = (int)Z(d, "SMBIOSMemoryType");
-                l.Add(new Geraet { Art = () => Sprache.T("Memory", "Arbeitsspeicher"), Modell = (T(d, "Manufacturer") + " " + T(d, "PartNumber")).Trim(), Angaben = Fest(g.Count() + " × " + Math.Round(Z(d, "Capacity") / 1073741824) + " GB" + (typ == 26 ? " DDR4" : typ == 34 ? " DDR5" : typ == 24 ? " DDR3" : "") + (Z(d, "ConfiguredClockSpeed") > 0 ? ", " + T(d, "ConfiguredClockSpeed") + " MT/s" : "")) });
+                var d = g.First(); var type = (int)Z(d, "SMBIOSMemoryType");
+                l.Add(new Device { Kind = () => Localization.T("Memory", "Arbeitsspeicher"), Model = (T(d, "Manufacturer") + " " + T(d, "PartNumber")).Trim(), Details = Fixed(g.Count() + " × " + Math.Round(Z(d, "Capacity") / 1073741824) + " GB" + (type == 26 ? " DDR4" : type == 34 ? " DDR5" : type == 24 ? " DDR3" : "") + (Z(d, "ConfiguredClockSpeed") > 0 ? ", " + T(d, "ConfiguredClockSpeed") + " MT/s" : "")) });
             }
-            foreach (var d in Frage(@"root\Microsoft\Windows\Storage", "SELECT FriendlyName,Size,BusType,FirmwareVersion FROM MSFT_PhysicalDisk"))
+            foreach (var d in Ask(@"root\Microsoft\Windows\Storage", "SELECT FriendlyName,Size,BusType,FirmwareVersion FROM MSFT_PhysicalDisk"))
             {
-                var bus = (int)Z(d, "BusType"); if (bus == 7) continue; // USB-Laufwerke auslassen
-                dazu(new Geraet { Laufwerk = true, Art = () => Sprache.T("Drive", "Laufwerk"), Modell = T(d, "FriendlyName"), Angaben = Fest(Math.Round(Z(d, "Size") / 1e9) + " GB" + (bus == 17 ? ", NVMe" : bus == 11 ? ", SATA" : "") + (T(d, "FirmwareVersion") == "" ? "" : ", Firmware " + T(d, "FirmwareVersion"))) }, T(d, "FriendlyName"));
+                var bus = (int)Z(d, "BusType"); if (bus == 7) continue; // leave out USB drives
+                add(new Device { Drive = true, Kind = () => Localization.T("Drive", "Laufwerk"), Model = T(d, "FriendlyName"), Details = Fixed(Math.Round(Z(d, "Size") / 1e9) + " GB" + (bus == 17 ? ", NVMe" : bus == 11 ? ", SATA" : "") + (T(d, "FirmwareVersion") == "" ? "" : ", Firmware " + T(d, "FirmwareVersion"))) }, T(d, "FriendlyName"));
             }
-            foreach (var d in Frage(@"root\cimv2", "SELECT Name,Manufacturer,PNPDeviceID,NetConnectionID FROM Win32_NetworkAdapter WHERE PhysicalAdapter=TRUE").Where(x => Regex.IsMatch(T(x, "PNPDeviceID"), "^(PCI|USB)", RegexOptions.IgnoreCase)))
-                dazu(new Geraet { Art = () => Sprache.T("Network", "Netzwerk"), Modell = Kurz(T(d, "Name")), Angaben = Fest(T(d, "NetConnectionID")), Treiber = stand(T(d, "PNPDeviceID"), false) }, T(d, "Name") + " " + T(d, "Manufacturer"));
-            foreach (var d in Frage(@"root\cimv2", "SELECT Name,Manufacturer,PNPDeviceID FROM Win32_SoundDevice").Where(x => Regex.IsMatch(T(x, "PNPDeviceID"), "^(HDAUDIO|INTELAUDIO|USB)", RegexOptions.IgnoreCase)).GroupBy(x => T(x, "Name")).Select(x => x.First()))
-                dazu(new Geraet { Art = () => Sprache.T("Audio", "Audio"), Modell = Kurz(T(d, "Name")), Angaben = Fest(""), Treiber = stand(T(d, "PNPDeviceID"), false) }, T(d, "Name") + " " + T(d, "Manufacturer"));
-            foreach (var d in Frage(@"root\cimv2", "SELECT Name,PNPDeviceID FROM Win32_PnPEntity WHERE ConfigManagerErrorCode=28"))
+            foreach (var d in Ask(@"root\cimv2", "SELECT Name,Manufacturer,PNPDeviceID,NetConnectionID FROM Win32_NetworkAdapter WHERE PhysicalAdapter=TRUE").Where(x => Regex.IsMatch(T(x, "PNPDeviceID"), "^(PCI|USB)", RegexOptions.IgnoreCase)))
+                add(new Device { Kind = () => Localization.T("Network", "Netzwerk"), Model = Short(T(d, "Name")), Details = Fixed(T(d, "NetConnectionID")), Drivers = state(T(d, "PNPDeviceID"), false) }, T(d, "Name") + " " + T(d, "Manufacturer"));
+            foreach (var d in Ask(@"root\cimv2", "SELECT Name,Manufacturer,PNPDeviceID FROM Win32_SoundDevice").Where(x => Regex.IsMatch(T(x, "PNPDeviceID"), "^(HDAUDIO|INTELAUDIO|USB)", RegexOptions.IgnoreCase)).GroupBy(x => T(x, "Name")).Select(x => x.First()))
+                add(new Device { Kind = () => Localization.T("Audio", "Audio"), Model = Short(T(d, "Name")), Details = Fixed(""), Drivers = state(T(d, "PNPDeviceID"), false) }, T(d, "Name") + " " + T(d, "Manufacturer"));
+            foreach (var d in Ask(@"root\cimv2", "SELECT Name,PNPDeviceID FROM Win32_PnPEntity WHERE ConfigManagerErrorCode=28"))
             {
                 var id = Regex.Match(T(d, "PNPDeviceID"), @"^[^\\]+\\[^\\]*?((VEN|VID)_[0-9A-F]{4}&(DEV|PID)_[0-9A-F]{4})", RegexOptions.IgnoreCase);
-                l.Insert(0, new Geraet { Art = () => Sprache.T("Device", "Gerät"), Modell = T(d, "Name") == "" ? null : T(d, "Name"), Angaben = () => Sprache.T("Hardware ID ", "Hardware-ID ") + (id.Success ? id.Groups[1].Value : T(d, "PNPDeviceID")), Fehlt = true, Url = id.Success ? "https://www.catalog.update.microsoft.com/Search.aspx?q=" + Uri.EscapeDataString(id.Groups[1].Value) : null });
+                l.Insert(0, new Device { Kind = () => Localization.T("Device", "Gerät"), Model = T(d, "Name") == "" ? null : T(d, "Name"), Details = () => Localization.T("Hardware ID ", "Hardware-ID ") + (id.Success ? id.Groups[1].Value : T(d, "PNPDeviceID")), Missing = true, Url = id.Success ? "https://www.catalog.update.microsoft.com/Search.aspx?q=" + Uri.EscapeDataString(id.Groups[1].Value) : null });
             }
             return l;
         }
     }
 
-    public static class Symbole
+    public static class IconStore
     {
-        static volatile Dictionary<string, string> anzeige;
-        // Das Programm bringt keine fremden Logos mit. Sie kommen von diesem PC, sonst aus dem Internet (siehe Netz).
-        static Dictionary<string, string> Anzeige()
+        static volatile Dictionary<string, string> display;
+        // The program brings no foreign logos. They come from this PC, otherwise from the internet (see Network).
+        static Dictionary<string, string> Display()
         {
-            var fertig = anzeige;
-            if (fertig == null)
+            var done = display;
+            if (done == null)
             {
-                var neu = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-                foreach (var e in Installierte.Alle()) if (e.Name != "" && (!neu.ContainsKey(e.Name) || neu[e.Name] == null)) neu[e.Name] = e.Icon;
-                anzeige = fertig = neu;
+                var fresh = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var e in InstalledApps.All()) if (e.Name != "" && (!fresh.ContainsKey(e.Name) || fresh[e.Name] == null)) fresh[e.Name] = e.Icon;
+                display = done = fresh;
             }
-            return fertig;
+            return done;
         }
-        // Manches ordnet WinGet nicht zu, zum Beispiel Spiele. Dann zählt der genaue Name.
-        public static bool Installiert(string name, bool genau = false) { return genau ? Anzeige().ContainsKey(name) : Anzeige().Keys.Any(x => x.StartsWith(name, StringComparison.OrdinalIgnoreCase)); }
-        public static string PfadFuer(string name) { return Anzeige().Where(x => x.Value != null && x.Key.StartsWith(name, StringComparison.OrdinalIgnoreCase)).OrderBy(x => x.Key.Length).Select(x => x.Value).FirstOrDefault(); }
-        public static void Vergiss() { anzeige = null; }
+        // WinGet does not match some things, games for example. Then the exact name counts.
+        public static bool Installed(string name, bool exact = false) { return exact ? Display().ContainsKey(name) : Display().Keys.Any(x => x.StartsWith(name, StringComparison.OrdinalIgnoreCase)); }
+        public static string PathFor(string name) { return Display().Where(x => x.Value != null && x.Key.StartsWith(name, StringComparison.OrdinalIgnoreCase)).OrderBy(x => x.Key.Length).Select(x => x.Value).FirstOrDefault(); }
+        public static void Forget() { display = null; }
 
-        internal const string Pakete = @"Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\Repository\Packages";
-        // Icon einer Windows-App aus ihrem Paketordner.
+        internal const string Packages = @"Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\Repository\Packages";
+        // Icon of a Windows app from its package folder.
         public static ImageSource App(string name)
         {
             try
             {
-                using (var k = Registry.CurrentUser.OpenSubKey(Pakete))
+                using (var k = Registry.CurrentUser.OpenSubKey(Packages))
                 {
                     if (k == null) return null;
                     foreach (var n in k.GetSubKeyNames().Where(x => x.StartsWith(name + "_", StringComparison.OrdinalIgnoreCase)))
@@ -847,10 +847,10 @@ namespace WinUtilityTools
                     {
                         var o = u.GetValue("PackageRootFolder") as string; if (o == null || !File.Exists(Path.Combine(o, "AppxManifest.xml"))) continue;
                         var m = Regex.Match(File.ReadAllText(Path.Combine(o, "AppxManifest.xml")), "Square44x44Logo=\"([^\"]+)\""); if (!m.Success) continue;
-                        var bild = Path.Combine(o, m.Groups[1].Value); var ordner = Path.GetDirectoryName(bild); if (!Directory.Exists(ordner)) continue;
-                        var d = Directory.GetFiles(ordner, Path.GetFileNameWithoutExtension(bild) + "*.png").Where(x => !Regex.IsMatch(x, "contrast|lightunplated", RegexOptions.IgnoreCase))
+                        var image = Path.Combine(o, m.Groups[1].Value); var folder = Path.GetDirectoryName(image); if (!Directory.Exists(folder)) continue;
+                        var d = Directory.GetFiles(folder, Path.GetFileNameWithoutExtension(image) + "*.png").Where(x => !Regex.IsMatch(x, "contrast|lightunplated", RegexOptions.IgnoreCase))
                             .OrderBy(x => { var g = Regex.Match(x, @"targetsize-(\d+)"); return g.Success ? Math.Abs(int.Parse(g.Groups[1].Value) - 64) : 1000; }).ThenBy(x => x.Contains("unplated") ? 0 : 1).ThenByDescending(x => new FileInfo(x).Length).FirstOrDefault();
-                        if (d != null) return Dekodiere(File.ReadAllBytes(d));
+                        if (d != null) return Decode(File.ReadAllBytes(d));
                     }
                 }
             }
@@ -858,37 +858,37 @@ namespace WinUtilityTools
             return null;
         }
 
-        public static string Zwischenspeicher { get { return Path.Combine(Lage.Daten, "Icons"); } }
+        public static string Cache { get { return Path.Combine(AppLocation.Data, "Icons"); } }
 
-        // Quelle ist eine Domain (Icon-Dienst von Google, ersatzweise DuckDuckGo) oder eine feste Adresse.
-        public static string[] Adressen(string quelle)
+        // The source is a domain (Google's icon service, DuckDuckGo as a fallback) or a fixed address.
+        public static string[] Addresses(string source)
         {
-            if (quelle.StartsWith("https://")) return new[] { quelle };
-            return new[] { "https://www.google.com/s2/favicons?sz=64&domain_url=" + Uri.EscapeDataString("https://" + quelle), "https://icons.duckduckgo.com/ip3/" + quelle.Split('/')[0] + ".ico" };
+            if (source.StartsWith("https://")) return new[] { source };
+            return new[] { "https://www.google.com/s2/favicons?sz=64&domain_url=" + Uri.EscapeDataString("https://" + source), "https://icons.duckduckgo.com/ip3/" + source.Split('/')[0] + ".ico" };
         }
 
-        // Lädt fehlende Icons gleichzeitig und merkt sie sich auf der Festplatte. Was nicht klappt, fehlt im Ergebnis.
-        public static Dictionary<string, ImageSource> Netz(IEnumerable<string> quellen)
+        // Downloads missing icons at the same time and keeps them on the disk. What fails is missing in the result.
+        public static Dictionary<string, ImageSource> Network(IEnumerable<string> sources)
         {
             var d = new System.Collections.Concurrent.ConcurrentDictionary<string, ImageSource>();
             System.Net.ServicePointManager.DefaultConnectionLimit = Math.Max(8, System.Net.ServicePointManager.DefaultConnectionLimit);
-            try { Directory.CreateDirectory(Zwischenspeicher); } catch (IOException) { } catch (UnauthorizedAccessException) { }
-            int fehler = 0;
-            System.Threading.Tasks.Parallel.ForEach(quellen.Distinct(), new System.Threading.Tasks.ParallelOptions { MaxDegreeOfParallelism = 8 }, q =>
+            try { Directory.CreateDirectory(Cache); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            int error = 0;
+            System.Threading.Tasks.Parallel.ForEach(sources.Distinct(), new System.Threading.Tasks.ParallelOptions { MaxDegreeOfParallelism = 8 }, q =>
             {
                 string name; using (var s = System.Security.Cryptography.SHA256.Create()) name = BitConverter.ToString(s.ComputeHash(Encoding.UTF8.GetBytes(q))).Replace("-", "").Substring(0, 32);
-                var datei = Path.Combine(Zwischenspeicher, name + ".img"); ImageSource b = null;
-                try { if (File.Exists(datei)) b = Dekodiere(File.ReadAllBytes(datei)); } catch (IOException) { } catch (UnauthorizedAccessException) { }
-                foreach (var a in Adressen(q))
+                var file = Path.Combine(Cache, name + ".img"); ImageSource b = null;
+                try { if (File.Exists(file)) b = Decode(File.ReadAllBytes(file)); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+                foreach (var a in Addresses(q))
                 {
-                    // Nach vielen Fehlschlägen gibt es wohl kein Internet. Dann nicht weiter warten.
-                    if (b != null || System.Threading.Volatile.Read(ref fehler) > 12) break;
+                    // After many failures there is probably no internet. Then do not wait any longer.
+                    if (b != null || System.Threading.Volatile.Read(ref error) > 12) break;
                     try
                     {
-                        var roh = Bytes(a); b = Dekodiere(roh);
-                        if (b != null) File.WriteAllBytes(datei, roh);
+                        var raw = Bytes(a); b = Decode(raw);
+                        if (b != null) File.WriteAllBytes(file, raw);
                     }
-                    catch (System.Net.WebException x) { System.Threading.Interlocked.Increment(ref fehler); Protokoll.Schreib("Icon " + q + ": " + x.Message); }
+                    catch (System.Net.WebException x) { System.Threading.Interlocked.Increment(ref error); Log.Write("Icon " + q + ": " + x.Message); }
                     catch (IOException) { } catch (UnauthorizedAccessException) { }
                 }
                 if (b != null) d[q] = b;
@@ -897,22 +897,22 @@ namespace WinUtilityTools
         }
         static byte[] Bytes(string url)
         {
-            using (var q = GitHub.Hole(url, 8000)) using (var z = new MemoryStream())
+            using (var q = GitHub.Fetch(url, 8000)) using (var z = new MemoryStream())
             {
                 var p = new byte[16384]; int n;
-                while ((n = q.Read(p, 0, p.Length)) > 0) { z.Write(p, 0, n); if (z.Length > 1048576) throw new IOException(Sprache.T("The image is too large.", "Das Bild ist zu groß.")); }
+                while ((n = q.Read(p, 0, p.Length)) > 0) { z.Write(p, 0, n); if (z.Length > 1048576) throw new IOException(Localization.T("The image is too large.", "Das Bild ist zu groß.")); }
                 return z.ToArray();
             }
         }
 
-        public static ImageSource Dekodiere(byte[] roh)
+        public static ImageSource Decode(byte[] raw)
         {
             try
             {
-                using (var m = new MemoryStream(roh))
+                using (var m = new MemoryStream(raw))
                 {
-                    var bilder = BitmapDecoder.Create(m, BitmapCreateOptions.None, BitmapCacheOption.OnLoad).Frames.OrderBy(x => x.PixelWidth).ToList();
-                    var b = bilder.FirstOrDefault(x => x.PixelWidth >= 64) ?? bilder.LastOrDefault();
+                    var images = BitmapDecoder.Create(m, BitmapCreateOptions.None, BitmapCacheOption.OnLoad).Frames.OrderBy(x => x.PixelWidth).ToList();
+                    var b = images.FirstOrDefault(x => x.PixelWidth >= 64) ?? images.LastOrDefault();
                     if (b == null || b.PixelWidth > 2048 || b.PixelHeight > 2048) return null;
                     b.Freeze(); return b;
                 }
@@ -925,22 +925,22 @@ namespace WinUtilityTools
             catch (IOException) { return null; }
         }
 
-        // Mittlere Helligkeit (0 bis 255) eines freigestellten Icons, -1 wenn es einen eigenen Hintergrund hat.
-        public static double Helligkeit(BitmapSource b)
+        // Average brightness (0 to 255) of a cut-out icon, -1 if it has a background of its own.
+        public static double Brightness(BitmapSource b)
         {
             var c = new FormatConvertedBitmap(b, PixelFormats.Bgra32, null, 0); var w = c.PixelWidth; var p = new byte[w * 4 * c.PixelHeight]; c.CopyPixels(p, w * 4, 0);
-            double summe = 0; int deckend = 0, frei = 0;
+            double hash = 0; int opaque = 0, free = 0;
             for (int i = 0; i < p.Length; i += 4)
-                if (p[i + 3] < 40) frei++; else if (p[i + 3] > 160) { deckend++; summe += .114 * p[i] + .587 * p[i + 1] + .299 * p[i + 2]; }
-            return deckend == 0 || frei * 6 < p.Length / 4 ? -1 : summe / deckend;
+                if (p[i + 3] < 40) free++; else if (p[i + 3] > 160) { opaque++; hash += .114 * p[i] + .587 * p[i + 1] + .299 * p[i + 2]; }
+            return opaque == 0 || free * 6 < p.Length / 4 ? -1 : hash / opaque;
         }
 
-        public static ImageSource Lade(string datei)
+        public static ImageSource Load(string file)
         {
             try
             {
-                if (datei == null || datei.StartsWith(@"\\") || !File.Exists(datei)) return null;
-                using (var i = Icon.ExtractAssociatedIcon(datei))
+                if (file == null || file.StartsWith(@"\\") || !File.Exists(file)) return null;
+                using (var i = Icon.ExtractAssociatedIcon(file))
                 {
                     if (i == null) return null;
                     var b = Imaging.CreateBitmapSourceFromHIcon(i.Handle, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions());
@@ -954,20 +954,20 @@ namespace WinUtilityTools
         }
     }
 
-    public static class Konto
+    public static class Account
     {
         [DllImport("wtsapi32.dll", CharSet = CharSet.Unicode)]
-        static extern bool WTSQuerySessionInformation(IntPtr server, int sitzung, int klasse, out IntPtr puffer, out int laenge);
+        static extern bool WTSQuerySessionInformation(IntPtr server, int session, int className, out IntPtr buffer, out int length);
         [DllImport("wtsapi32.dll")]
         static extern void WTSFreeMemory(IntPtr p);
 
-        // Wer am PC angemeldet ist. Weicht das vom ausführenden Konto ab, träfen Benutzer-Tweaks das falsche Konto.
-        public static string Angemeldet()
+        // Who is signed in on the PC. If that differs from the running account, user tweaks would hit the wrong account.
+        public static string SignedIn()
         {
             IntPtr p; int n;
             if (!WTSQuerySessionInformation(IntPtr.Zero, -1, 5, out p, out n)) return null;
             try { return Marshal.PtrToStringUni(p); } finally { WTSFreeMemory(p); }
         }
-        public static bool Abweichend { get { var a = Angemeldet(); return !string.IsNullOrEmpty(a) && !a.Equals(Environment.UserName, StringComparison.OrdinalIgnoreCase); } }
+        public static bool Different { get { var a = SignedIn(); return !string.IsNullOrEmpty(a) && !a.Equals(Environment.UserName, StringComparison.OrdinalIgnoreCase); } }
     }
 }

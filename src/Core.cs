@@ -1,4 +1,4 @@
-// Kern: Listen laden, Registry und Dienste ändern, vorher sichern, Programme ausführen.
+// Core: load lists, change registry and services, back up first, run programs.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -15,115 +15,116 @@ namespace WinUtilityTools
 {
     public class Tweak
     {
-        public string id, neustart, befehl, rueck, pruefen;
-        public string[] name, text; // englisch, deutsch
-        public string Name { get { return Sprache.T(name); } }
-        public string Text { get { return Sprache.T(text); } }
-        public int risiko;
-        public string[] reg, dienste;
+        public string id, restart, command, undo, check;
+        public string[] name, text; // English, German
+        public string Name { get { return Localization.T(name); } }
+        public string Text { get { return Localization.T(text); } }
+        public int risk;
+        public string[] reg, services;
     }
 
-    public class Werkzeug
+    public class Tool
     {
-        public string id, befehl, starten;
-        public string[] name, text, knopf; // englisch, deutsch
-        public string Name { get { return Sprache.T(name); } }
-        public string Text { get { return Sprache.T(text); } }
-        public string Knopf { get { return Sprache.T(knopf); } }
-        public int risiko;
-        public bool neustart;
+        public string id, command, launch;
+        public string[] name, text, button; // English, German
+        public string Name { get { return Localization.T(name); } }
+        public string Text { get { return Localization.T(text); } }
+        public string Button { get { return Localization.T(button); } }
+        public int risk;
+        public bool restart;
     }
 
-    // Ein Programm in der Liste: Kennung, Name, Beschreibung englisch, Beschreibung deutsch, App-Paket, Zusatzprogramm, Abschnitt. Die letzten drei dürfen fehlen.
-    public static class Eintrag
+    // A program in the list: identifier, name, description in English, description in German, app package, additional program, section. The last three may be missing.
+    public static class AppEntry
     {
-        static string Feld(string[] p, int i) { return p.Length > i ? p[i] : null; }
-        public static string Text(string[] p) { return Sprache.T(p[2], p[3]); }
-        public static string Paket(string[] p) { return Feld(p, 4); }
-        public static string Zusatz(string[] p) { return Feld(p, 5); }
-        public static string Abschnitt(string[] p) { return Feld(p, 6); }
-        // Eine Windows-App: Kennung, Name englisch und deutsch, Beschreibung englisch und deutsch.
-        public static string AppName(string[] a) { return Sprache.T(a[1], a[2]); }
-        public static string AppText(string[] a) { return Sprache.T(a[3], a[4]); }
+        static string Field(string[] p, int i) { return p.Length > i ? p[i] : null; }
+        public static string Text(string[] p) { return Localization.T(p[2], p[3]); }
+        public static string Package(string[] p) { return Field(p, 4); }
+        public static string Extra(string[] p) { return Field(p, 5); }
+        public static string Section(string[] p) { return Field(p, 6); }
+        // A Windows app: identifier, name in English and German, description in English and German.
+        public static string AppName(string[] a) { return Localization.T(a[1], a[2]); }
+        public static string AppText(string[] a) { return Localization.T(a[3], a[4]); }
     }
 
-    public class Hersteller { public string suche, name, url; }
+    public class Vendor { public string search, name, url; }
 
-    public class RegAlt { public bool Da; public string Pfad, Name, Wert, Art, NeuAb; }
-    public class DienstAlt { public string Name, Start; }
-    public class Sicherung
+    // Backups and history are stored as JSON under these member names and read by every version, so the names stay German.
+    public class RegOld { public bool Da; public string Pfad, Name, Wert, Art, NeuAb; }
+    public class ServiceOld { public string Name, Start; }
+    public class Backup
     {
         public string Zeit;
-        public List<RegAlt> Registry = new List<RegAlt>();
-        public List<DienstAlt> Dienste = new List<DienstAlt>();
+        public List<RegOld> Registry = new List<RegOld>();
+        public List<ServiceOld> Dienste = new List<ServiceOld>();
     }
 
-    public class VerlaufEintrag { public string Zeit, Name, Art, Schluessel; }
+    public class HistoryEntry { public string Zeit, Name, Art, Schluessel; }
 
     public static class Json
     {
         static readonly JavaScriptSerializer S = new JavaScriptSerializer { MaxJsonLength = 20000000 };
-        public static T Lies<T>(string text) { return S.Deserialize<T>(text); }
-        public static string Schreib(object o) { return S.Serialize(o); }
+        public static T Read<T>(string text) { return S.Deserialize<T>(text); }
+        public static string Write(object o) { return S.Serialize(o); }
 
-        public static string Ressource(string name)
+        public static string Resource(string name)
         {
             using (var s = Assembly.GetExecutingAssembly().GetManifestResourceStream(name))
             {
-                if (s == null) throw new FileNotFoundException(Sprache.T("Missing resource: ", "Ressource fehlt: ") + name);
+                if (s == null) throw new FileNotFoundException(Localization.T("Missing resource: ", "Ressource fehlt: ") + name);
                 using (var r = new StreamReader(s, Encoding.UTF8)) return r.ReadToEnd();
             }
         }
-        public static T Lade<T>(string name) { return Lies<T>(Ressource(name)); }
+        public static T Load<T>(string name) { return Read<T>(Resource(name)); }
     }
 
-    public static class Zeit
+    public static class Clock
     {
-        public static string Jetzt() { return Voll(DateTime.Now); }
-        public static string Voll(DateTime d) { return d.ToString("dd-MM-yyyy HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture); }
-        public static string Datum(DateTime d) { return d.ToString("dd-MM-yyyy", System.Globalization.CultureInfo.InvariantCulture); }
+        public static string Now() { return Full(DateTime.Now); }
+        public static string Full(DateTime d) { return d.ToString("dd-MM-yyyy HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture); }
+        public static string Date(DateTime d) { return d.ToString("dd-MM-yyyy", System.Globalization.CultureInfo.InvariantCulture); }
     }
 
-    // Sortiert von A bis Z nach den Regeln der gewählten Sprache, ohne Groß und Klein zu unterscheiden. Zahlen zählen als Zahl: 9 kommt vor 10.
-    public class AbisZ : IComparer<string>
+    // Sorted from A to Z by the rules of the chosen language, ignoring case. Numbers count as numbers: 9 comes before 10.
+    public class LetterGroups : IComparer<string>
     {
         [System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
-        static extern int CompareStringEx(string sprache, uint art, string a, int la, string b, int lb, IntPtr v, IntPtr r, IntPtr p);
-        public static readonly AbisZ Regel = new AbisZ();
-        public int Compare(string a, string b) { return CompareStringEx(Sprache.Kultur.Name, 0x10 | 0x8, a ?? "", -1, b ?? "", -1, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero) - 2; }
+        static extern int CompareStringEx(string language, uint kind, string a, int la, string b, int lb, IntPtr v, IntPtr r, IntPtr p);
+        public static readonly LetterGroups Rule = new LetterGroups();
+        public int Compare(string a, string b) { return CompareStringEx(Localization.Culture.Name, 0x10 | 0x8, a ?? "", -1, b ?? "", -1, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero) - 2; }
 
-        // Programme je Kategorie. Abgetrennte Abschnitte wie „Spiele“ bleiben hinten.
-        public static Dictionary<string, string[][]> Programme(Dictionary<string, string[][]> d)
+        // Programs per category. Separate sections such as "Games" stay at the end.
+        public static Dictionary<string, string[][]> Programs(Dictionary<string, string[][]> d)
         {
-            return d.ToDictionary(g => g.Key, g => g.Value.GroupBy(Eintrag.Abschnitt).OrderBy(t => t.Key != null).SelectMany(t => t.OrderBy(p => p[1], Regel)).ToArray());
+            return d.ToDictionary(g => g.Key, g => g.Value.GroupBy(AppEntry.Section).OrderBy(t => t.Key != null).SelectMany(t => t.OrderBy(p => p[1], Rule)).ToArray());
         }
-        public static Dictionary<string, T[]> Gruppen<T>(Dictionary<string, T[]> d, Func<T, string> name, string ausser = null)
+        public static Dictionary<string, T[]> Groups<T>(Dictionary<string, T[]> d, Func<T, string> name, string except = null)
         {
-            return d.ToDictionary(g => g.Key, g => g.Key == ausser ? g.Value : g.Value.OrderBy(name, Regel).ToArray());
+            return d.ToDictionary(g => g.Key, g => g.Key == except ? g.Value : g.Value.OrderBy(name, Rule).ToArray());
         }
     }
 
-    public static class Projekt
+    public static class Project
     {
-        public const string Name = "Win Utility Tools", FrueherName = "Windows Utility Tools"; // So hieß WUT vor 0.4.0.
-        public static bool Eigenes(string name) { return new[] { Name, FrueherName }.Any(n => name.StartsWith(n, StringComparison.OrdinalIgnoreCase)); }
+        public const string Name = "Win Utility Tools", FormerName = "Windows Utility Tools"; // WUT's name before 0.4.0.
+        public static bool Own(string name) { return new[] { Name, FormerName }.Any(n => name.StartsWith(n, StringComparison.OrdinalIgnoreCase)); }
     }
 
-    public static class Protokoll
+    public static class Log
     {
-        static readonly object Sperre = new object();
-        public static string Ordner { get { return Path.Combine(Lage.Daten, "Logs"); } }
-        static readonly string Datei = DateTime.Now.ToString("dd-MM-yyyy_HH-mm-ss", System.Globalization.CultureInfo.InvariantCulture) + ".log";
-        internal static bool Aus { get; set; } // Nach dem Löschen aller Daten soll kein neues Protokoll entstehen.
-        public static void Schreib(string text)
+        static readonly object Gate = new object();
+        public static string Folder { get { return Path.Combine(AppLocation.Data, "Logs"); } }
+        static readonly string FilePath = DateTime.Now.ToString("dd-MM-yyyy_HH-mm-ss", System.Globalization.CultureInfo.InvariantCulture) + ".log";
+        internal static bool Off { get; set; } // After deleting all data no new log should appear.
+        public static void Write(string text)
         {
-            if (Aus) return;
-            lock (Sperre)
+            if (Off) return;
+            lock (Gate)
             {
                 try
                 {
-                    Directory.CreateDirectory(Ordner);
-                    File.AppendAllText(Path.Combine(Ordner, Datei), Zeit.Jetzt() + "  " + text + Environment.NewLine, Encoding.UTF8);
+                    Directory.CreateDirectory(Folder);
+                    File.AppendAllText(Path.Combine(Folder, FilePath), Clock.Now() + "  " + text + Environment.NewLine, Encoding.UTF8);
                 }
                 catch (IOException) { }
                 catch (UnauthorizedAccessException) { }
@@ -131,14 +132,14 @@ namespace WinUtilityTools
         }
     }
 
-    // Ein Registry-Eintrag aus den Listen: "Pfad|Name|neuer Wert|Windows-Standard|Typ".
-    // Leerer Standard heißt: Wert gibt es normalerweise nicht. Typ s = Text, sonst DWORD.
-    public class RegEintrag
+    // A registry entry from the lists: "path|name|new value|Windows default|type".
+    // An empty default means: the value normally does not exist. Type s = text, otherwise DWORD.
+    public class RegEntry
     {
-        public string Pfad, Name, Wert, Standard;
+        public string FullPath, Name, Value, DefaultValue;
         public bool Text;
 
-        static readonly Dictionary<string, string> Kurz = new Dictionary<string, string>
+        static readonly Dictionary<string, string> Short = new Dictionary<string, string>
         {
             { "{CV}", @"HKCU\Software\Microsoft\Windows\CurrentVersion" },
             { "{ADV}", @"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced" },
@@ -146,141 +147,141 @@ namespace WinUtilityTools
             { "{POL}", @"HKLM\SOFTWARE\Policies\Microsoft\Windows" }
         };
 
-        public static RegEintrag Lies(string s)
+        public static RegEntry Read(string s)
         {
             var t = s.Split('|');
-            if (t.Length < 4) throw new FormatException(Sprache.T("Incomplete registry entry: ", "Registry-Eintrag unvollständig: ") + s);
+            if (t.Length < 4) throw new FormatException(Localization.T("Incomplete registry entry: ", "Registry-Eintrag unvollständig: ") + s);
             var p = t[0];
-            foreach (var k in Kurz) if (p.StartsWith(k.Key)) p = k.Value + p.Substring(k.Key.Length);
-            if (p.Contains("{POL}") || p.Contains("{CV}")) throw new FormatException(Sprache.T("Unknown abbreviation: ", "Unbekanntes Kürzel: ") + s);
-            return new RegEintrag { Pfad = p, Name = t[1], Wert = t[2], Standard = t[3].Length == 0 ? null : t[3], Text = t.Length > 4 && t[4] == "s" };
+            foreach (var k in Short) if (p.StartsWith(k.Key)) p = k.Value + p.Substring(k.Key.Length);
+            if (p.Contains("{POL}") || p.Contains("{CV}")) throw new FormatException(Localization.T("Unknown abbreviation: ", "Unbekanntes Kürzel: ") + s);
+            return new RegEntry { FullPath = p, Name = t[1], Value = t[2], DefaultValue = t[3].Length == 0 ? null : t[3], Text = t.Length > 4 && t[4] == "s" };
         }
 
-        public object AlsWert(string s) { return Text ? (object)s : unchecked((int)uint.Parse(s)); }
-        public string Anzeige { get { return Name.Length == 0 ? Sprache.T("(Default)", "(Standard)") : Name; } }
+        public object AsValue(string s) { return Text ? (object)s : unchecked((int)uint.Parse(s)); }
+        public string Display { get { return Name.Length == 0 ? Localization.T("(Default)", "(Standard)") : Name; } }
     }
 
-    // Ein Wert mit Typnummer und rohen Bytes, damit auch seltene oder fehlerhafte Werte genau erhalten bleiben.
-    public class RohWert
+    // A value with type number and raw bytes, so that rare or faulty values are kept exactly too.
+    public class RawValue
     {
-        public int Art; public byte[] Daten;
-        public string Stempel { get { return Art + ":" + Convert.ToBase64String(Daten); } }
-        // Nur bei REG_SZ und REG_EXPAND_SZ, sonst null. Umgebungsvariablen bleiben stehen.
-        public string Text { get { return Art == 1 || Art == 2 ? Encoding.Unicode.GetString(Daten, 0, Daten.Length & ~1).Split('\0')[0] : null; } }
+        public int Kind; public byte[] Data;
+        public string Stamp { get { return Kind + ":" + Convert.ToBase64String(Data); } }
+        // Only for REG_SZ and REG_EXPAND_SZ, otherwise null. Environment variables are left as they are.
+        public string Text { get { return Kind == 1 || Kind == 2 ? Encoding.Unicode.GetString(Data, 0, Data.Length & ~1).Split('\0')[0] : null; } }
     }
 
-    public static class Registrierung
+    public static class RegistryAccess
     {
         [DllImport("advapi32.dll", CharSet = CharSet.Unicode)]
-        static extern int RegQueryValueExW(Microsoft.Win32.SafeHandles.SafeRegistryHandle k, string name, IntPtr frei, out int art, byte[] daten, ref int laenge);
+        static extern int RegQueryValueExW(Microsoft.Win32.SafeHandles.SafeRegistryHandle k, string name, IntPtr free, out int kind, byte[] data, ref int length);
         [DllImport("advapi32.dll", CharSet = CharSet.Unicode)]
-        static extern int RegSetValueExW(Microsoft.Win32.SafeHandles.SafeRegistryHandle k, string name, int frei, int art, byte[] daten, int laenge);
+        static extern int RegSetValueExW(Microsoft.Win32.SafeHandles.SafeRegistryHandle k, string name, int free, int kind, byte[] data, int length);
         [DllImport("advapi32.dll", CharSet = CharSet.Unicode)]
-        static extern int RegQueryInfoKeyW(Microsoft.Win32.SafeHandles.SafeRegistryHandle k, IntPtr klasse, IntPtr klasseLaenge, IntPtr frei, IntPtr schluessel, IntPtr schluesselLaenge, IntPtr klassenLaenge, IntPtr werte, IntPtr namenLaenge, IntPtr datenLaenge, IntPtr rechte, out long geaendert);
-        // Wann sich zuletzt ein Wert oder Unterschlüssel geändert hat. Liest nur. Unbekannt ist DateTime.MinValue.
-        public static DateTime Geaendert(RegistryKey k)
+        static extern int RegQueryInfoKeyW(Microsoft.Win32.SafeHandles.SafeRegistryHandle k, IntPtr className, IntPtr classLength, IntPtr free, IntPtr key, IntPtr keyLength, IntPtr classLen, IntPtr values, IntPtr nameLength, IntPtr dataLength, IntPtr permissions, out long changed);
+        // When a value or subkey was last changed. Only reads. Unknown is DateTime.MinValue.
+        public static DateTime Changed(RegistryKey k)
         {
             long t; var n = IntPtr.Zero;
             return RegQueryInfoKeyW(k.Handle, n, n, n, n, n, n, n, n, n, n, out t) == 0 && t > 0 ? DateTime.FromFileTime(t) : DateTime.MinValue;
         }
-        static void Pruefe(int code) { if (code != 0) throw new System.ComponentModel.Win32Exception(code); }
+        static void Check(int code) { if (code != 0) throw new System.ComponentModel.Win32Exception(code); }
 
-        // null, wenn es den Wert nicht gibt.
-        public static RohWert LiesRoh(string pfad, string name)
+        // null if the value does not exist.
+        public static RawValue ReadRaw(string path, string name)
         {
-            string rest;
-            using (var w = Wurzel(pfad, out rest))
-            using (var k = w.OpenSubKey(rest)) return k == null ? null : LiesRoh(k, name);
+            string remainder;
+            using (var w = Root(path, out remainder))
+            using (var k = w.OpenSubKey(remainder)) return k == null ? null : ReadRaw(k, name);
         }
-        internal static RohWert LiesRoh(RegistryKey k, string name)
+        internal static RawValue ReadRaw(RegistryKey k, string name)
         {
-            int art, l = 0; var c = RegQueryValueExW(k.Handle, name, IntPtr.Zero, out art, null, ref l); if (c == 2) return null; Pruefe(c);
-            var d = new byte[l]; c = RegQueryValueExW(k.Handle, name, IntPtr.Zero, out art, d, ref l); if (c == 2) return null; Pruefe(c);
-            Array.Resize(ref d, l); return new RohWert { Art = art, Daten = d };
+            int kind, l = 0; var c = RegQueryValueExW(k.Handle, name, IntPtr.Zero, out kind, null, ref l); if (c == 2) return null; Check(c);
+            var d = new byte[l]; c = RegQueryValueExW(k.Handle, name, IntPtr.Zero, out kind, d, ref l); if (c == 2) return null; Check(c);
+            Array.Resize(ref d, l); return new RawValue { Kind = kind, Data = d };
         }
-        public static void SchreibRoh(string pfad, string name, RohWert wert)
+        public static void WriteRaw(string path, string name, RawValue value)
         {
-            string rest;
-            using (var w = Wurzel(pfad, out rest))
-            using (var k = w.CreateSubKey(rest)) SchreibRoh(k, name, wert);
+            string remainder;
+            using (var w = Root(path, out remainder))
+            using (var k = w.CreateSubKey(remainder)) WriteRaw(k, name, value);
         }
-        // Windows liest bei Text ohne Abschlusszeichen hinter das Ende der Daten und hängt zwei Bytes an, wenn dort zufällig eine Null steht.
-        // Deshalb stehen dahinter Bytes, die keine Null sind. Geschrieben wird nur die echte Länge.
-        internal static void SchreibRoh(RegistryKey k, string name, RohWert wert)
+        // For text without a terminator, Windows reads past the end of the data and appends two bytes if there happens to be a zero there.
+        // So bytes that are not zero stand behind it. Only the real length is written.
+        internal static void WriteRaw(RegistryKey k, string name, RawValue value)
         {
-            int l = wert.Daten.Length; var d = new byte[l + 4]; wert.Daten.CopyTo(d, 0); for (int i = l; i < d.Length; i++) d[i] = 255;
-            Pruefe(RegSetValueExW(k.Handle, name, 0, wert.Art, d, l));
+            int l = value.Data.Length; var d = new byte[l + 4]; value.Data.CopyTo(d, 0); for (int i = l; i < d.Length; i++) d[i] = 255;
+            Check(RegSetValueExW(k.Handle, name, 0, value.Kind, d, l));
         }
 
-        public static RegistryKey Wurzel(string pfad, out string rest)
+        public static RegistryKey Root(string path, out string remainder)
         {
-            int i = pfad.IndexOf('\\');
-            rest = pfad.Substring(i + 1);
+            int i = path.IndexOf('\\');
+            remainder = path.Substring(i + 1);
             RegistryHive h;
-            switch (pfad.Substring(0, i))
+            switch (path.Substring(0, i))
             {
                 case "HKCU": h = RegistryHive.CurrentUser; break;
                 case "HKLM": h = RegistryHive.LocalMachine; break;
                 case "HKU": h = RegistryHive.Users; break;
-                default: throw new FormatException(Sprache.T("Unknown registry hive: ", "Unbekannter Registry-Zweig: ") + pfad);
+                default: throw new FormatException(Localization.T("Unknown registry hive: ", "Unbekannter Registry-Zweig: ") + path);
             }
             return RegistryKey.OpenBaseKey(h, RegistryView.Registry64);
         }
 
-        public static object Lies(string pfad, string name)
+        public static object Read(string path, string name)
         {
-            string rest;
-            using (var w = Wurzel(pfad, out rest))
-            using (var k = w.OpenSubKey(rest))
+            string remainder;
+            using (var w = Root(path, out remainder))
+            using (var k = w.OpenSubKey(remainder))
                 return k == null ? null : k.GetValue(name, null, RegistryValueOptions.DoNotExpandEnvironmentNames);
         }
 
-        public static void Schreib(string pfad, string name, object wert, RegistryValueKind art)
+        public static void Write(string path, string name, object value, RegistryValueKind kind)
         {
-            string rest;
-            using (var w = Wurzel(pfad, out rest))
-            using (var k = w.CreateSubKey(rest)) k.SetValue(name, wert, art);
+            string remainder;
+            using (var w = Root(path, out remainder))
+            using (var k = w.CreateSubKey(remainder)) k.SetValue(name, value, kind);
         }
 
-        public static void LoescheWert(string pfad, string name)
+        public static void DeleteValue(string path, string name)
         {
-            string rest;
-            using (var w = Wurzel(pfad, out rest))
-            using (var k = w.OpenSubKey(rest, true)) if (k != null) k.DeleteValue(name, false);
+            string remainder;
+            using (var w = Root(path, out remainder))
+            using (var k = w.OpenSubKey(remainder, true)) if (k != null) k.DeleteValue(name, false);
         }
 
-        // Löscht den Schlüssel nur, wenn er leer ist.
-        public static bool LoescheLeeren(string pfad)
+        // Deletes the key only if it is empty.
+        public static bool DeleteEmpty(string path)
         {
-            string rest;
-            using (var w = Wurzel(pfad, out rest))
+            string remainder;
+            using (var w = Root(path, out remainder))
             {
-                using (var k = w.OpenSubKey(rest))
+                using (var k = w.OpenSubKey(remainder))
                 {
                     if (k == null) return true;
                     if (k.ValueCount > 0 || k.SubKeyCount > 0) return false;
                 }
-                w.DeleteSubKey(rest, false);
+                w.DeleteSubKey(remainder, false);
                 return true;
             }
         }
 
-        public static bool Gibt(string pfad)
+        public static bool Exists(string path)
         {
-            string rest;
-            using (var w = Wurzel(pfad, out rest))
-            using (var k = w.OpenSubKey(rest)) return k != null;
+            string remainder;
+            using (var w = Root(path, out remainder))
+            using (var k = w.OpenSubKey(remainder)) return k != null;
         }
 
-        // Oberster Schlüssel auf dem Weg, den es noch nicht gibt. Sonst null.
-        public static string ErsterFehlender(string pfad)
+        // Topmost key on the way that does not exist yet. Otherwise null.
+        public static string FirstMissing(string path)
         {
-            string fehlt = null;
-            while (pfad.IndexOf('\\') > 0 && !Gibt(pfad)) { fehlt = pfad; pfad = pfad.Substring(0, pfad.LastIndexOf('\\')); }
-            return fehlt;
+            string missing = null;
+            while (path.IndexOf('\\') > 0 && !Exists(path)) { missing = path; path = path.Substring(0, path.LastIndexOf('\\')); }
+            return missing;
         }
 
-        public static string AlsText(object v)
+        public static string ToText(object v)
         {
             if (v == null) return null;
             if (v is int) return unchecked((uint)(int)v).ToString();
@@ -290,9 +291,9 @@ namespace WinUtilityTools
             return v.ToString();
         }
 
-        public static object VonText(string s, RegistryValueKind art)
+        public static object FromText(string s, RegistryValueKind kind)
         {
-            switch (art)
+            switch (kind)
             {
                 case RegistryValueKind.DWord: return unchecked((int)uint.Parse(s));
                 case RegistryValueKind.QWord: return unchecked((long)ulong.Parse(s));
@@ -302,70 +303,70 @@ namespace WinUtilityTools
             }
         }
 
-        public static RegAlt Merke(RegEintrag e)
+        public static RegOld Remember(RegEntry e)
         {
-            var a = new RegAlt { Pfad = e.Pfad, Name = e.Name, NeuAb = ErsterFehlender(e.Pfad) };
-            string rest;
-            using (var w = Wurzel(e.Pfad, out rest))
-            using (var k = w.OpenSubKey(rest))
+            var a = new RegOld { Pfad = e.FullPath, Name = e.Name, NeuAb = FirstMissing(e.FullPath) };
+            string remainder;
+            using (var w = Root(e.FullPath, out remainder))
+            using (var k = w.OpenSubKey(remainder))
             {
                 var v = k == null ? null : k.GetValue(e.Name, null, RegistryValueOptions.DoNotExpandEnvironmentNames);
-                if (v != null) { a.Da = true; a.Art = k.GetValueKind(e.Name).ToString(); a.Wert = AlsText(v); }
+                if (v != null) { a.Da = true; a.Art = k.GetValueKind(e.Name).ToString(); a.Wert = ToText(v); }
             }
             return a;
         }
 
-        public static void Stelle(RegEintrag e, RegAlt a)
+        public static void Place(RegEntry e, RegOld a)
         {
             if (a != null && a.Da)
             {
-                var art = (RegistryValueKind)Enum.Parse(typeof(RegistryValueKind), a.Art);
-                Schreib(e.Pfad, e.Name, VonText(a.Wert, art), art);
+                var kind = (RegistryValueKind)Enum.Parse(typeof(RegistryValueKind), a.Art);
+                Write(e.FullPath, e.Name, FromText(a.Wert, kind), kind);
                 return;
             }
-            if (a == null && e.Standard != null) { Setze(e, e.Standard); return; }
-            LoescheWert(e.Pfad, e.Name);
-            // Nur Schlüssel wegräumen, die wir selbst angelegt haben. Ohne Sicherung höchstens den innersten.
-            var bis = a == null ? e.Pfad : a.NeuAb;
-            if (bis == null || !(e.Pfad + "\\").StartsWith(bis + "\\", StringComparison.OrdinalIgnoreCase)) return;
-            var p = e.Pfad;
-            while (p.Length >= bis.Length && LoescheLeeren(p)) p = p.Substring(0, p.LastIndexOf('\\'));
+            if (a == null && e.DefaultValue != null) { Set(e, e.DefaultValue); return; }
+            DeleteValue(e.FullPath, e.Name);
+            // Only clean up keys that we created ourselves. Without a backup at most the innermost one.
+            var until = a == null ? e.FullPath : a.NeuAb;
+            if (until == null || !(e.FullPath + "\\").StartsWith(until + "\\", StringComparison.OrdinalIgnoreCase)) return;
+            var p = e.FullPath;
+            while (p.Length >= until.Length && DeleteEmpty(p)) p = p.Substring(0, p.LastIndexOf('\\'));
         }
 
-        public static void Setze(RegEintrag e, string wert)
+        public static void Set(RegEntry e, string value)
         {
-            Schreib(e.Pfad, e.Name, e.AlsWert(wert), e.Text ? RegistryValueKind.String : RegistryValueKind.DWord);
+            Write(e.FullPath, e.Name, e.AsValue(value), e.Text ? RegistryValueKind.String : RegistryValueKind.DWord);
         }
     }
 
-    public static class Dienste
+    public static class ServiceControl
     {
-        const string Pfad = @"HKLM\SYSTEM\CurrentControlSet\Services\";
+        const string FullPath = @"HKLM\SYSTEM\CurrentControlSet\Services\";
         static readonly Dictionary<string, string> Sc = new Dictionary<string, string> { { "Automatic", "auto" }, { "AutomaticDelayed", "delayed-auto" }, { "Manual", "demand" }, { "Disabled", "disabled" } };
-        static readonly Dictionary<string, Func<string>> Namen = new Dictionary<string, Func<string>> { { "Automatic", () => Sprache.T("Automatic", "Automatisch") }, { "AutomaticDelayed", () => Sprache.T("Automatic (Delayed Start)", "Automatisch (verzögert)") }, { "Manual", () => Sprache.T("Manual", "Manuell") }, { "Disabled", () => Sprache.T("Disabled", "Deaktiviert") } };
-        public static string Anzeige(string start) { return start != null && Namen.ContainsKey(start) ? Namen[start]() : Sprache.T("unknown", "unbekannt"); }
-        public static bool Bekannt(string start) { return Sc.ContainsKey(start); }
+        static readonly Dictionary<string, Func<string>> Names = new Dictionary<string, Func<string>> { { "Automatic", () => Localization.T("Automatic", "Automatisch") }, { "AutomaticDelayed", () => Localization.T("Automatic (Delayed Start)", "Automatisch (verzögert)") }, { "Manual", () => Localization.T("Manual", "Manuell") }, { "Disabled", () => Localization.T("Disabled", "Deaktiviert") } };
+        public static string Display(string start) { return start != null && Names.ContainsKey(start) ? Names[start]() : Localization.T("unknown", "unbekannt"); }
+        public static bool Known(string start) { return Sc.ContainsKey(start); }
 
         public static string Start(string name)
         {
-            var v = Registrierung.Lies(Pfad + name, "Start");
+            var v = RegistryAccess.Read(FullPath + name, "Start");
             if (!(v is int)) return null;
             switch ((int)v)
             {
-                case 2: var d = Registrierung.Lies(Pfad + name, "DelayedAutostart"); return d is int && (int)d == 1 ? "AutomaticDelayed" : "Automatic";
+                case 2: var d = RegistryAccess.Read(FullPath + name, "DelayedAutostart"); return d is int && (int)d == 1 ? "AutomaticDelayed" : "Automatic";
                 case 3: return "Manual";
                 case 4: return "Disabled";
                 default: return null;
             }
         }
 
-        public static string Argumente(string name, string start) { return "config \"" + name + "\" start= " + Sc[start]; }
-        // So steht die Startart in der Registry.
-        internal static int Nummer(string start) { return start == "Disabled" ? 4 : start == "Manual" ? 3 : 2; }
-        public static void Setze(string name, string start)
+        public static string Arguments(string name, string start) { return "config \"" + name + "\" start= " + Sc[start]; }
+        // This is how the startup type is stored in the registry.
+        internal static int Number(string start) { return start == "Disabled" ? 4 : start == "Manual" ? 3 : 2; }
+        public static void Set(string name, string start)
         {
-            var r = Ausfuehrer.Starte(Ausfuehrer.System32("sc.exe"), Argumente(name, start), null);
-            if (r.Code != 0) throw new Meldung("The " + name + " service could not be changed (code " + r.Code + ").", "Dienst " + name + " ließ sich nicht umstellen (Code " + r.Code + ").");
+            var r = Runner.Start(Runner.System32("sc.exe"), Arguments(name, start), null);
+            if (r.Code != 0) throw new UserError("The " + name + " service could not be changed (code " + r.Code + ").", "Dienst " + name + " ließ sich nicht umstellen (Code " + r.Code + ").");
             try
             {
                 using (var d = new ServiceController(name))
@@ -377,209 +378,210 @@ namespace WinUtilityTools
                     else if (start.StartsWith("Automatic") && d.Status == ServiceControllerStatus.Stopped) d.Start();
                 }
             }
-            // Startart ist gesetzt; anhalten oder starten klappt spätestens beim nächsten Neustart.
-            catch (InvalidOperationException x) { Protokoll.Schreib(Sprache.T("Service ", "Dienst ") + name + ": " + x.Message); }
-            catch (System.ServiceProcess.TimeoutException x) { Protokoll.Schreib(Sprache.T("Service ", "Dienst ") + name + ": " + x.Message); }
+            // The startup type is set; stopping or starting works at the next restart at the latest.
+            catch (InvalidOperationException x) { Log.Write(Localization.T("Service ", "Dienst ") + name + ": " + x.Message); }
+            catch (System.ServiceProcess.TimeoutException x) { Log.Write(Localization.T("Service ", "Dienst ") + name + ": " + x.Message); }
         }
     }
 
-    // Sicherungen und Verlauf liegen unter HKLM. Dort können nur Administratoren schreiben. Bei der portablen Art liegen sie in einer Datei je PC, siehe Lage.
-    public static class Speicher
+    // Backups and history are under HKLM. Only administrators can write there. With the portable kind they are in one file per PC, see AppLocation.
+    public static class BackupStore
     {
-        public static string Basis = @"HKLM\SOFTWARE\" + Projekt.Name;
+        public static string BaseDir = @"HKLM\SOFTWARE\" + Project.Name;
         static string Sid { get { return System.Security.Principal.WindowsIdentity.GetCurrent().User.Value; } }
-        static string SicherungPfad { get { return Merker.InDatei(Basis) ? Basis : Basis + @"\Sicherung\" + Sid; } }
+        // "Sicherung" and "Verlauf" are stored names that older versions use too.
+        static string BackupPath { get { return ValueStore.ToFile(BaseDir) ? BaseDir : BaseDir + @"\Sicherung\" + Sid; } }
 
-        public static Sicherung Hole(string id) { return Hole<Sicherung>(id); }
-        public static T Hole<T>(string id) where T : class
+        public static Backup Fetch(string id) { return Fetch<Backup>(id); }
+        public static T Fetch<T>(string id) where T : class
         {
-            var s = Merker.Lies(SicherungPfad, id);
-            return s == null ? null : Json.Lies<T>(s);
+            var s = ValueStore.Read(BackupPath, id);
+            return s == null ? null : Json.Read<T>(s);
         }
-        public static void Lege(string id, object s) { Merker.Schreib(SicherungPfad, id, Json.Schreib(s)); }
-        public static void Loesche(string id) { Merker.Loesche(SicherungPfad, id); }
+        public static void Put(string id, object s) { ValueStore.Write(BackupPath, id, Json.Write(s)); }
+        public static void Delete(string id) { ValueStore.Delete(BackupPath, id); }
 
-        public static List<VerlaufEintrag> Verlauf()
+        public static List<HistoryEntry> History()
         {
-            var s = Merker.Lies(SicherungPfad, "Verlauf");
-            return s == null ? new List<VerlaufEintrag>() : Json.Lies<List<VerlaufEintrag>>(s);
+            var s = ValueStore.Read(BackupPath, "Verlauf");
+            return s == null ? new List<HistoryEntry>() : Json.Read<List<HistoryEntry>>(s);
         }
-        public static void Vermerke(string name, string art, string schluessel)
+        public static void Note(string name, string kind, string key)
         {
-            var l = Verlauf();
-            l.Insert(0, new VerlaufEintrag { Zeit = Zeit.Jetzt(), Name = name, Art = art, Schluessel = schluessel });
-            // Was aus dem Verlauf fällt, braucht auch keine Sicherung mehr.
-            foreach (var x in l.Skip(200).Where(x => x.Schluessel != null && x.Schluessel.StartsWith("l:"))) Autostart.Vergiss(x.Schluessel.Substring(2));
-            foreach (var x in l.Skip(200).Where(x => x.Schluessel != null && x.Schluessel.StartsWith(Reste.Kenn))) Loesche(x.Schluessel.Substring(2));
-            Merker.Schreib(SicherungPfad, "Verlauf", Json.Schreib(l.Take(200).ToList()));
+            var l = History();
+            l.Insert(0, new HistoryEntry { Zeit = Clock.Now(), Name = name, Art = kind, Schluessel = key });
+            // What drops out of the history no longer needs a backup either.
+            foreach (var x in l.Skip(200).Where(x => x.Schluessel != null && x.Schluessel.StartsWith("l:"))) Startup.Forget(x.Schluessel.Substring(2));
+            foreach (var x in l.Skip(200).Where(x => x.Schluessel != null && x.Schluessel.StartsWith(Leftovers.Ident))) Delete(x.Schluessel.Substring(2));
+            ValueStore.Write(BackupPath, "Verlauf", Json.Write(l.Take(200).ToList()));
         }
     }
 
-    public static class TweakKern
+    public static class TweakCore
     {
-        static IEnumerable<RegEintrag> Eintraege(Tweak t) { return (t.reg ?? new string[0]).Select(RegEintrag.Lies); }
-        static IEnumerable<string[]> DienstListe(Tweak t) { return (t.dienste ?? new string[0]).Select(s => s.Split('|')).Where(d => Dienste.Start(d[0]) != null); }
-        static bool Stimmt(RegEintrag e) { return Registrierung.AlsText(Registrierung.Lies(e.Pfad, e.Name)) == e.Wert; }
+        static IEnumerable<RegEntry> Entries(Tweak t) { return (t.reg ?? new string[0]).Select(RegEntry.Read); }
+        static IEnumerable<string[]> ServiceList(Tweak t) { return (t.services ?? new string[0]).Select(s => s.Split('|')).Where(d => ServiceControl.Start(d[0]) != null); }
+        static bool IsMatching(RegEntry e) { return RegistryAccess.ToText(RegistryAccess.Read(e.FullPath, e.Name)) == e.Value; }
 
-        public static bool Aktiv(Tweak t)
+        public static bool Active(Tweak t)
         {
-            var r = Eintraege(t).ToList();
-            if (t.pruefen != null) r.Add(RegEintrag.Lies(t.pruefen));
-            var d = DienstListe(t).ToList();
-            return r.Count + d.Count > 0 && r.All(Stimmt) && d.All(x => Dienste.Start(x[0]) == x[1]);
+            var r = Entries(t).ToList();
+            if (t.check != null) r.Add(RegEntry.Read(t.check));
+            var d = ServiceList(t).ToList();
+            return r.Count + d.Count > 0 && r.All(IsMatching) && d.All(x => ServiceControl.Start(x[0]) == x[1]);
         }
 
-        // Zeigt für die Vorschau alten und neuen Wert.
-        public static string Vorschau(Tweak t, bool einschalten)
+        // Shows the old and the new value for the preview.
+        public static string Preview(Tweak t, bool enable)
         {
             var z = new List<string>();
-            var s = einschalten ? null : Speicher.Hole(t.id);
-            foreach (var e in Eintraege(t))
+            var s = enable ? null : BackupStore.Fetch(t.id);
+            foreach (var e in Entries(t))
             {
-                var alt = s == null ? null : s.Registry.FirstOrDefault(a => a.Pfad == e.Pfad && a.Name == e.Name);
-                var neu = einschalten ? e.Wert : alt != null ? (alt.Da ? alt.Wert : null) : e.Standard;
-                z.Add(e.Pfad + "\n    " + e.Anzeige + ": " + Wert(Registrierung.AlsText(Registrierung.Lies(e.Pfad, e.Name))) + " → " + Wert(neu));
+                var old = s == null ? null : s.Registry.FirstOrDefault(a => a.Pfad == e.FullPath && a.Name == e.Name);
+                var fresh = enable ? e.Value : old != null ? (old.Da ? old.Wert : null) : e.DefaultValue;
+                z.Add(e.FullPath + "\n    " + e.Display + ": " + Value(RegistryAccess.ToText(RegistryAccess.Read(e.FullPath, e.Name))) + " → " + Value(fresh));
             }
-            foreach (var d in DienstListe(t))
+            foreach (var d in ServiceList(t))
             {
-                var alt = s == null ? null : s.Dienste.FirstOrDefault(a => a.Name == d[0]);
-                z.Add(Sprache.T("Service ", "Dienst ") + d[0] + ": " + Dienste.Anzeige(Dienste.Start(d[0])) + " → " + Dienste.Anzeige(einschalten ? d[1] : alt != null ? alt.Start : d[2]));
+                var old = s == null ? null : s.Dienste.FirstOrDefault(a => a.Name == d[0]);
+                z.Add(Localization.T("Service ", "Dienst ") + d[0] + ": " + ServiceControl.Display(ServiceControl.Start(d[0])) + " → " + ServiceControl.Display(enable ? d[1] : old != null ? old.Start : d[2]));
             }
-            var b = Sprache.Setze(einschalten ? t.befehl : t.rueck);
-            if (b != null) z.Add(Sprache.T("Command: ", "Befehl: ") + b);
-            if (!einschalten && s == null && t.befehl == null) z.Add(Sprache.T("No backup available, the Windows defaults apply.", "Keine Sicherung vorhanden, es gelten die Standardwerte von Windows."));
+            var b = Localization.Set(enable ? t.command : t.undo);
+            if (b != null) z.Add(Localization.T("Command: ", "Befehl: ") + b);
+            if (!enable && s == null && t.command == null) z.Add(Localization.T("No backup available, the Windows defaults apply.", "Keine Sicherung vorhanden, es gelten die Standardwerte von Windows."));
             return string.Join("\n", z);
         }
-        static string Wert(string s) { return s == null ? Sprache.T("not set", "nicht gesetzt") : s.Length == 0 ? Sprache.T("(empty)", "(leer)") : s; }
+        static string Value(string s) { return s == null ? Localization.T("not set", "nicht gesetzt") : s.Length == 0 ? Localization.T("(empty)", "(leer)") : s; }
 
-        public static void Einschalten(Tweak t)
+        public static void Enable(Tweak t)
         {
-            var e = Eintraege(t).ToList();
-            var d = DienstListe(t).ToList();
-            var alt = Speicher.Hole(t.id);
-            var s = alt ?? new Sicherung { Zeit = Zeit.Jetzt(), Registry = e.Select(Registrierung.Merke).ToList(), Dienste = d.Select(x => new DienstAlt { Name = x[0], Start = Dienste.Start(x[0]) }).ToList() };
-            if (alt == null) Speicher.Lege(t.id, s);
+            var e = Entries(t).ToList();
+            var d = ServiceList(t).ToList();
+            var old = BackupStore.Fetch(t.id);
+            var s = old ?? new Backup { Zeit = Clock.Now(), Registry = e.Select(RegistryAccess.Remember).ToList(), Dienste = d.Select(x => new ServiceOld { Name = x[0], Start = ServiceControl.Start(x[0]) }).ToList() };
+            if (old == null) BackupStore.Put(t.id, s);
             try
             {
-                foreach (var x in e) Registrierung.Setze(x, x.Wert);
-                foreach (var x in d) Dienste.Setze(x[0], x[1]);
-                if (t.befehl != null) Ausfuehrer.PowerShell(Sprache.Setze(t.befehl), null);
+                foreach (var x in e) RegistryAccess.Set(x, x.Value);
+                foreach (var x in d) ServiceControl.Set(x[0], x[1]);
+                if (t.command != null) Runner.PowerShell(Localization.Set(t.command), null);
             }
-            catch (Exception fehler)
+            catch (Exception error)
             {
-                Protokoll.Schreib(t.Name + ": " + fehler);
-                if (alt == null)
+                Log.Write(t.Name + ": " + error);
+                if (old == null)
                 {
-                    try { Ausschalten(t); }
-                    catch (Exception x) { throw new InvalidOperationException(fehler.Message + Sprache.T(" Undoing it failed too: ", " Auch das Zurücksetzen ging schief: ") + x.Message); }
+                    try { Disable(t); }
+                    catch (Exception x) { throw new InvalidOperationException(error.Message + Localization.T(" Undoing it failed too: ", " Auch das Zurücksetzen ging schief: ") + x.Message); }
                 }
                 throw;
             }
         }
 
-        public static void Ausschalten(Tweak t)
+        public static void Disable(Tweak t)
         {
-            var s = Speicher.Hole(t.id);
-            foreach (var e in Eintraege(t).Reverse())
-                Registrierung.Stelle(e, s == null ? null : s.Registry.FirstOrDefault(a => a.Pfad == e.Pfad && a.Name == e.Name));
-            foreach (var d in DienstListe(t))
+            var s = BackupStore.Fetch(t.id);
+            foreach (var e in Entries(t).Reverse())
+                RegistryAccess.Place(e, s == null ? null : s.Registry.FirstOrDefault(a => a.Pfad == e.FullPath && a.Name == e.Name));
+            foreach (var d in ServiceList(t))
             {
                 var a = s == null ? null : s.Dienste.FirstOrDefault(x => x.Name == d[0]);
-                var ziel = a != null && a.Start != null && Dienste.Bekannt(a.Start) ? a.Start : d[2];
-                if (Dienste.Start(d[0]) != ziel) Dienste.Setze(d[0], ziel);
+                var target = a != null && a.Start != null && ServiceControl.Known(a.Start) ? a.Start : d[2];
+                if (ServiceControl.Start(d[0]) != target) ServiceControl.Set(d[0], target);
             }
-            if (t.rueck != null) Ausfuehrer.PowerShell(Sprache.Setze(t.rueck), null);
-            Speicher.Loesche(t.id);
+            if (t.undo != null) Runner.PowerShell(Localization.Set(t.undo), null);
+            BackupStore.Delete(t.id);
         }
     }
 
-    public class Lauf { public int Code; public string Text; }
+    public class RunResult { public int Code; public string Text; }
 
-    // Eine Datei im Temp-Ordner, die ein anderes Programm füllt. Endet WUT vorher, wird dieses Programm beendet,
-    // sonst schriebe es die Datei erst danach und niemand räumte sie weg.
-    public sealed class Zwischendatei : IDisposable
+    // A file in the temp folder that another program fills. If WUT ends earlier, that program is ended,
+    // otherwise it would write the file only afterwards and nobody would clean it up.
+    public sealed class TempFile : IDisposable
     {
-        public readonly string Pfad;
-        readonly string eigener; // Ordner nur für diese Datei, wenn Lage.Temp nicht taugt
-        readonly object schloss = new object(); Process laeuft; bool zu;
-        public Zwischendatei(string endung)
+        public readonly string FullPath;
+        readonly string own; // folder only for this file if AppLocation.Temp is not usable
+        readonly object mutex = new object(); Process running; bool closed;
+        public TempFile(string extension)
         {
-            var name = "wut-" + Guid.NewGuid().ToString("N"); if (!Lage.TempTaugt(name.Length + endung.Length)) eigener = Lage.Ersatz(name);
-            Pfad = Path.Combine(eigener ?? Lage.Temp, name + endung);
-            AppDomain.CurrentDomain.ProcessExit += Ende;
+            var name = "wut-" + Guid.NewGuid().ToString("N"); if (!AppLocation.TempUsable(name.Length + extension.Length)) own = AppLocation.Fallback(name);
+            FullPath = Path.Combine(own ?? AppLocation.Temp, name + extension);
+            AppDomain.CurrentDomain.ProcessExit += End;
         }
-        public void Gestartet(Process p) { lock (schloss) { laeuft = p; if (zu) Halte(); } }
-        void Ende(object o, EventArgs e)
+        public void Started(Process p) { lock (mutex) { running = p; if (closed) Keep(); } }
+        void End(object o, EventArgs e)
         {
-            lock (schloss) { zu = true; Halte(); }
-            // Windows gibt die Datei manchmal erst einen Moment später frei. Für alles zusammen bleiben beim Beenden zwei Sekunden.
-            for (int i = 0; i < 10; i++) try { Loesche(); return; } catch (IOException) { System.Threading.Thread.Sleep(50); } catch (UnauthorizedAccessException) { System.Threading.Thread.Sleep(50); }
+            lock (mutex) { closed = true; Keep(); }
+            // Windows sometimes releases the file only a moment later. On exit there are two seconds for everything together.
+            for (int i = 0; i < 10; i++) try { Delete(); return; } catch (IOException) { System.Threading.Thread.Sleep(50); } catch (UnauthorizedAccessException) { System.Threading.Thread.Sleep(50); }
         }
-        void Halte()
+        void Keep()
         {
-            try { if (laeuft != null && !laeuft.HasExited) { laeuft.Kill(); laeuft.WaitForExit(1000); } }
+            try { if (running != null && !running.HasExited) { running.Kill(); running.WaitForExit(1000); } }
             catch (InvalidOperationException) { } catch (System.ComponentModel.Win32Exception) { }
         }
-        public void Dispose() { AppDomain.CurrentDomain.ProcessExit -= Ende; Loesche(); }
-        // Ist der Ordner selbst schon weg, gibt es nichts mehr zu tun.
-        void Loesche() { try { File.Delete(Pfad); if (eigener != null) Directory.Delete(eigener, true); } catch (DirectoryNotFoundException) { } }
+        public void Dispose() { AppDomain.CurrentDomain.ProcessExit -= End; Delete(); }
+        // If the folder itself is already gone, there is nothing left to do.
+        void Delete() { try { File.Delete(FullPath); if (own != null) Directory.Delete(own, true); } catch (DirectoryNotFoundException) { } }
     }
 
-    public static class Ausfuehrer
+    public static class Runner
     {
-        public static string System32(string datei) { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), datei); }
+        public static string System32(string file) { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), file); }
 
-        public static Lauf Starte(string exe, string argumente, Action<string> zeile, Func<bool> halt = null, Action<Process> gestartet = null)
+        public static RunResult Start(string exe, string arguments, Action<string> row, Func<bool> halted = null, Action<Process> started = null)
         {
-            Protokoll.Schreib("Start: " + Path.GetFileName(exe) + " " + (argumente.Contains("-EncodedCommand") ? Sprache.T("(script)", "(Skript)") : argumente));
-            var alles = new StringBuilder();
-            var i = new ProcessStartInfo(exe, argumente) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true, StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8 };
+            Log.Write("Start: " + Path.GetFileName(exe) + " " + (arguments.Contains("-EncodedCommand") ? Localization.T("(script)", "(Skript)") : arguments));
+            var everything = new StringBuilder();
+            var i = new ProcessStartInfo(exe, arguments) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true, StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8 };
             using (var p = new Process { StartInfo = i })
             {
                 DataReceivedEventHandler h = (o, e) =>
                 {
                     if (e.Data == null) return;
                     var z = e.Data.Replace("\0", "").TrimEnd();
-                    if (!z.Any(char.IsLetter)) { if (z.Length > 0) lock (alles) alles.AppendLine(z); return; }
-                    lock (alles) alles.AppendLine(z);
-                    if (zeile != null) zeile(z.Trim());
+                    if (!z.Any(char.IsLetter)) { if (z.Length > 0) lock (everything) everything.AppendLine(z); return; }
+                    lock (everything) everything.AppendLine(z);
+                    if (row != null) row(z.Trim());
                 };
                 p.OutputDataReceived += h; p.ErrorDataReceived += h;
-                p.Start(); if (gestartet != null) gestartet(p); p.BeginOutputReadLine(); p.BeginErrorReadLine();
-                while (halt != null && !p.WaitForExit(200)) if (halt()) { try { p.Kill(); } catch (InvalidOperationException) { } break; }
+                p.Start(); if (started != null) started(p); p.BeginOutputReadLine(); p.BeginErrorReadLine();
+                while (halted != null && !p.WaitForExit(200)) if (halted()) { try { p.Kill(); } catch (InvalidOperationException) { } break; }
                 p.WaitForExit();
-                Protokoll.Schreib(Sprache.T("End: code ", "Ende: Code ") + p.ExitCode);
-                return new Lauf { Code = p.ExitCode, Text = alles.ToString() };
+                Log.Write(Localization.T("End: code ", "Ende: Code ") + p.ExitCode);
+                return new RunResult { Code = p.ExitCode, Text = everything.ToString() };
             }
         }
 
-        // Führt ein Skript aus. Ein Fehler darin wird zur Ausnahme mit der Meldung aus dem Skript.
-        public static string PowerShell(string skript, Action<string> zeile)
+        // Runs a script. An error in it becomes an exception with the message from the script.
+        public static string PowerShell(string script, Action<string> row)
         {
-            const string marke = "##FEHLER##";
-            var s = "[Console]::OutputEncoding=[Text.Encoding]::UTF8;$ProgressPreference='SilentlyContinue';$ErrorActionPreference='Stop';try{\n" + skript + "\n}catch{Write-Output ('" + marke + "'+$_.Exception.Message);exit 1};exit 0";
-            var r = Starte(System32(@"WindowsPowerShell\v1.0\powershell.exe"), "-NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand " + Convert.ToBase64String(Encoding.Unicode.GetBytes(s)), z => { if (zeile != null && !z.StartsWith(marke)) zeile(z); });
+            const string marker = "##ERROR##";
+            var s = "[Console]::OutputEncoding=[Text.Encoding]::UTF8;$ProgressPreference='SilentlyContinue';$ErrorActionPreference='Stop';try{\n" + script + "\n}catch{Write-Output ('" + marker + "'+$_.Exception.Message);exit 1};exit 0";
+            var r = Start(System32(@"WindowsPowerShell\v1.0\powershell.exe"), "-NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand " + Convert.ToBase64String(Encoding.Unicode.GetBytes(s)), z => { if (row != null && !z.StartsWith(marker)) row(z); });
             if (r.Code != 0)
             {
-                Protokoll.Schreib(r.Text);
-                int i = r.Text.IndexOf(marke);
-                if (i < 0) throw new Meldung("The command failed (code " + r.Code + ").", "Der Befehl ist fehlgeschlagen (Code " + r.Code + ").");
-                throw new InvalidOperationException(r.Text.Substring(i + marke.Length).Trim());
+                Log.Write(r.Text);
+                int i = r.Text.IndexOf(marker);
+                if (i < 0) throw new UserError("The command failed (code " + r.Code + ").", "Der Befehl ist fehlgeschlagen (Code " + r.Code + ").");
+                throw new InvalidOperationException(r.Text.Substring(i + marker.Length).Trim());
             }
             return r.Text;
         }
 
-        // Über den Explorer geöffnet, damit Browser und Ordner nicht mit Administratorrechten laufen.
-        public static void Oeffne(string ziel)
+        // Opened through Explorer so that browser and folders do not run with administrator rights.
+        public static void Open(string target)
         {
-            Process.Start(new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), "\"" + ziel + "\"") { UseShellExecute = false });
+            Process.Start(new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), "\"" + target + "\"") { UseShellExecute = false });
         }
 
-        public static void ExplorerNeu()
+        public static void RestartExplorer()
         {
             foreach (var p in Process.GetProcessesByName("explorer")) using (p)
                 if (p.SessionId == Process.GetCurrentProcess().SessionId) try { p.Kill(); p.WaitForExit(5000); } catch (InvalidOperationException) { } catch (System.ComponentModel.Win32Exception) { }
-            // Windows startet die Oberfläche selbst neu. Nur falls nicht, helfen wir nach.
+            // Windows restarts the desktop itself. We only help if it does not.
             for (int i = 0; i < 20; i++) { System.Threading.Thread.Sleep(250); if (Process.GetProcessesByName("explorer").Length > 0) return; }
             Process.Start(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"));
         }

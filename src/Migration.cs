@@ -1,4 +1,4 @@
-// Umzug vom früheren Namen „Windows Utility Tools“: gespeicherte Werte übernehmen und nie zwei Versionen zugleich laufen lassen.
+// Move from the former name "Windows Utility Tools": take over stored values and never let two versions run at once.
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
@@ -9,75 +9,75 @@ using Microsoft.Win32.SafeHandles;
 
 namespace WinUtilityTools
 {
-    public static class Uebernahme
+    public static class Migration
     {
-        // Dieser Schlüssel liegt neben dem neuen, solange kopiert wird. Er entsteht vor ihm und verschwindet als Allerletztes.
-        // Nicht umbenennen statt kopieren: Das Umbenennen von Registry-Schlüsseln hat einen Bluescreen in Windows ausgelöst (Fehler im Kern, 25-12-2026).
-        internal const string Marke = ".Umzug";
-        internal static Action vorSchritt = () => { }; // Tests brechen hier ab, vor jeder einzelnen Änderung.
+        // This key lies next to the new one while copying. It is created before it and disappears last of all.
+        // Do not rename instead of copying: renaming registry keys triggered a blue screen in Windows (error in the kernel, 25-12-2026).
+        internal const string Marker = ".Umzug";
+        internal static Action beforeStep = () => { }; // Tests stop here, before every single change.
         [DllImport("advapi32.dll", CharSet = CharSet.Unicode)]
-        static extern int RegQueryValueExW(SafeRegistryHandle k, string name, IntPtr frei, out int art, byte[] daten, ref int laenge);
+        static extern int RegQueryValueExW(SafeRegistryHandle k, string name, IntPtr free, out int kind, byte[] data, ref int length);
         [DllImport("advapi32.dll", CharSet = CharSet.Unicode)]
-        static extern int RegSetValueExW(SafeRegistryHandle k, string name, int frei, int art, byte[] daten, int laenge);
+        static extern int RegSetValueExW(SafeRegistryHandle k, string name, int free, int kind, byte[] data, int length);
 
-        // Liefert den Schlüssel, mit dem dieser Lauf arbeitet. Der alte wird einmal in den neuen kopiert und bleibt selbst liegen.
-        // Der neue gilt nur ohne Marke, dann wird er nie mehr überschrieben. Mit Marke ist er halb und wird neu angefangen.
-        // Klappt das nicht, gilt für diesen Lauf weiter der alte. So geht nichts verloren, und der nächste Start versucht es wieder.
-        public static string Ort(string neu, string alt)
+        // Returns the key this run works with. The old one is copied into the new one once and stays where it is.
+        // The new one only counts without the marker, then it is never overwritten again. With the marker it is half done and is started anew.
+        // If that fails, the old one stays valid for this run. So nothing is lost, and the next start tries again.
+        public static string Location(string fresh, string old)
         {
             try
             {
-                var marke = neu + Marke;
-                if (!Registrierung.Gibt(marke) && (Registrierung.Gibt(neu) || !Registrierung.Gibt(alt))) return neu;
-                // Halb, aber der alte Schlüssel fehlt: Das Halbe bleibt liegen und wird nicht benutzt.
-                if (!Registrierung.Gibt(alt)) return alt;
+                var marker = fresh + Marker;
+                if (!RegistryAccess.Exists(marker) && (RegistryAccess.Exists(fresh) || !RegistryAccess.Exists(old))) return fresh;
+                // Half done, but the old key is missing: the half stays where it is and is not used.
+                if (!RegistryAccess.Exists(old)) return old;
                 string a, n, m;
-                using (var wa = Registrierung.Wurzel(alt, out a)) using (var wn = Registrierung.Wurzel(neu, out n))
+                using (var wa = RegistryAccess.Root(old, out a)) using (var wn = RegistryAccess.Root(fresh, out n))
                 {
-                    m = n + Marke;
-                    vorSchritt(); using (wn.CreateSubKey(m)) { }
-                    vorSchritt(); wn.DeleteSubKeyTree(n, false);
-                    vorSchritt(); using (var von = wa.OpenSubKey(a)) using (var nach = wn.CreateSubKey(n)) Kopiere(von, nach);
-                    vorSchritt(); wn.DeleteSubKey(m);
+                    m = n + Marker;
+                    beforeStep(); using (wn.CreateSubKey(m)) { }
+                    beforeStep(); wn.DeleteSubKeyTree(n, false);
+                    beforeStep(); using (var from = wa.OpenSubKey(a)) using (var afterwards = wn.CreateSubKey(n)) Copy(from, afterwards);
+                    beforeStep(); wn.DeleteSubKey(m);
                 }
-                Protokoll.Schreib(Sprache.T("Migrated: " + alt + " to " + neu, "Übernommen: " + alt + " nach " + neu));
-                return neu;
+                Log.Write(Localization.T("Migrated: " + old + " to " + fresh, "Übernommen: " + old + " nach " + fresh));
+                return fresh;
             }
-            catch (Exception x) { Protokoll.Schreib(Sprache.T("Migrating " + alt + " failed, the old location stays in use: ", "Übernahme von " + alt + " gescheitert, der alte Ort gilt weiter: ") + x); return alt; }
+            catch (Exception x) { Log.Write(Localization.T("Migrating " + old + " failed, the old location stays in use: ", "Übernahme von " + old + " gescheitert, der alte Ort gilt weiter: ") + x); return old; }
         }
 
-        // Typnummer und rohe Bytes statt der .NET-Werte, damit auch seltene Typen genau erhalten bleiben.
-        static void Kopiere(RegistryKey von, RegistryKey nach)
+        // Type number and raw bytes instead of the .NET values so that rare types are kept exactly too.
+        static void Copy(RegistryKey from, RegistryKey afterwards)
         {
-            foreach (var n in von.GetValueNames())
+            foreach (var n in from.GetValueNames())
             {
-                vorSchritt(); int art, l = 0; Pruefe(RegQueryValueExW(von.Handle, n, IntPtr.Zero, out art, null, ref l));
-                var d = new byte[l]; Pruefe(RegQueryValueExW(von.Handle, n, IntPtr.Zero, out art, d, ref l)); Pruefe(RegSetValueExW(nach.Handle, n, 0, art, d, l));
+                beforeStep(); int kind, l = 0; Check(RegQueryValueExW(from.Handle, n, IntPtr.Zero, out kind, null, ref l));
+                var d = new byte[l]; Check(RegQueryValueExW(from.Handle, n, IntPtr.Zero, out kind, d, ref l)); Check(RegSetValueExW(afterwards.Handle, n, 0, kind, d, l));
             }
-            foreach (var n in von.GetSubKeyNames()) { vorSchritt(); using (var v = von.OpenSubKey(n)) using (var z = nach.CreateSubKey(n)) Kopiere(v, z); }
+            foreach (var n in from.GetSubKeyNames()) { beforeStep(); using (var v = from.OpenSubKey(n)) using (var z = afterwards.CreateSubKey(n)) Copy(v, z); }
         }
 
-        static void Pruefe(int code) { if (code != 0) throw new Win32Exception(code); }
+        static void Check(int code) { if (code != 0) throw new Win32Exception(code); }
     }
 
-    // Hält alle Namen zugleich, auch den von Versionen vor 0.4.0. Die prüfen nur ihren eigenen.
-    public sealed class Sperre : IDisposable
+    // Holds all names at once, that of versions before 0.4.0 too. Those only check their own.
+    public sealed class InstanceLock : IDisposable
     {
-        public static readonly string[] Namen = { @"Local\WindowsUtilityTools", @"Local\WinUtilityTools" };
-        readonly List<Mutex> alle = new List<Mutex>();
+        public static readonly string[] Names = { @"Local\WindowsUtilityTools", @"Local\WinUtilityTools" };
+        readonly List<Mutex> all = new List<Mutex>();
 
-        // null, wenn schon eine Version läuft und sich nicht rechtzeitig beendet.
-        public static Sperre Nimm(string[] namen, int warten)
+        // null if a version is already running and does not end in time.
+        public static InstanceLock Take(string[] names, int waiting)
         {
-            var s = new Sperre();
-            foreach (var n in namen)
+            var s = new InstanceLock();
+            foreach (var n in names)
             {
-                bool frei; var m = new Mutex(true, n, out frei); s.alle.Add(m);
-                if (!frei && warten > 0) try { frei = m.WaitOne(warten); } catch (AbandonedMutexException) { frei = true; }
-                if (!frei) { s.Dispose(); return null; }
+                bool free; var m = new Mutex(true, n, out free); s.all.Add(m);
+                if (!free && waiting > 0) try { free = m.WaitOne(waiting); } catch (AbandonedMutexException) { free = true; }
+                if (!free) { s.Dispose(); return null; }
             }
             return s;
         }
-        public void Dispose() { foreach (var m in alle) m.Dispose(); alle.Clear(); }
+        public void Dispose() { foreach (var m in all) m.Dispose(); all.Clear(); }
     }
 }

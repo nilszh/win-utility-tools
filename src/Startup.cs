@@ -1,4 +1,4 @@
-// Autostart: Einträge lesen, defekte erkennen, schalten, löschen und aus der Sicherung zurückholen.
+// Startup: read entries, detect broken ones, switch, delete and bring them back from the backup.
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -12,157 +12,158 @@ using Microsoft.Win32;
 
 namespace WinUtilityTools
 {
-    public enum Befund { Gut, Defekt, Offen } // Offen: lässt sich nicht sicher sagen und gilt deshalb nie als defekt.
-    public class Pruefung { public Befund Stand; public Func<string> Grund; public string Exe, Rest = ""; }
+    public enum Finding { Good, Broken, Open } // Open: cannot be said for sure and therefore never counts as broken.
+    public class CheckResult { public Finding State; public Func<string> Reason; public string Exe, Remainder = ""; }
 
-    // Ein Ort, aus dem Windows startet: ein Run-Schlüssel oder ein Ordner. „Freigabe“ ist der Schlüssel, in dem Windows sich An und Aus merkt.
-    public class AutostartOrt { public string Pfad, Ordner, Freigabe; public Func<string> Quelle; }
+    // A place Windows starts things from: a Run key or a folder. "Approval" is the key in which Windows remembers on and off.
+    public class StartupLocation { public string FullPath, Folder, Approval; public Func<string> Source; }
 
-    public class AutostartEintrag
+    public class StartupEntry
     {
-        public string Name, Befehl, Freigabe, Exe;
-        public string Pfad, Datei, Stempel; // Run-Schlüssel oder Datei, dazu der Stand beim Lesen
-        public RohWert Roh;
-        public Func<string> Quelle, Grund;
-        public bool An;
-        public Befund Stand;
-        public ImageSource Bild;
-        public bool Defekt { get { return Stand == Befund.Defekt; } }
-        public string Schluessel { get { return Freigabe + "|" + Name; } }
-        public string Anzeige { get { return string.IsNullOrWhiteSpace(Name) ? Sprache.T("(Default)", "(Standard)") : Name; } }
+        public string Name, Command, Approval, Exe;
+        public string FullPath, FilePath, Stamp; // Run key or file, plus the state when it was read
+        public RawValue Raw;
+        public Func<string> Source, Reason;
+        public bool On;
+        public Finding State;
+        public ImageSource Picture;
+        public bool Broken { get { return State == Finding.Broken; } }
+        public string Key { get { return Approval + "|" + Name; } }
+        public string Display { get { return string.IsNullOrWhiteSpace(Name) ? Localization.T("(Default)", "(Standard)") : Name; } }
     }
 
-    // Alles, was nötig ist, um einen gelöschten Eintrag genau so zurückzuholen.
-    public class AutostartSicherung
+    // Everything needed to bring a deleted entry back exactly as it was.
+    public class StartupBackup
     {
+        // Stored as JSON, so the member names stay German.
         public string Zeit, Name, Befehl, Freigabe, FreiWert, Pfad, Wert, Datei, Summe;
         public int Art, FreiArt;
     }
 
-    // Der Eintrag ist nicht mehr der, der vorgemerkt wurde. Er fällt aus dem Auftrag.
-    public class Veraltet : InvalidOperationException { public Veraltet(Meldung m) : base(null, m) { } public override string Message { get { return InnerException.Message; } } }
+    // The entry is no longer the one that was queued. It drops out of the job.
+    public class OutdatedException : InvalidOperationException { public OutdatedException(UserError m) : base(null, m) { } public override string Message { get { return InnerException.Message; } } }
 
-    public static class Autostart
+    public static class Startup
     {
-        const string Lauf = @"Software\Microsoft\Windows\CurrentVersion\Run";
-        const string Frei = @"\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\";
+        const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
+        const string Free = @"\Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\";
 
-        internal static AutostartOrt[] Orte()
+        internal static StartupLocation[] Locations()
         {
-            Func<string> alle = () => Sprache.T("For all users", "Für alle Benutzer"), ordner = () => Sprache.T("Startup folder", "Autostart-Ordner");
+            Func<string> all = () => Localization.T("For all users", "Für alle Benutzer"), folder = () => Localization.T("Startup folder", "Autostart-Ordner");
             Func<Environment.SpecialFolder, string> o = x => Environment.GetFolderPath(x, Environment.SpecialFolderOption.DoNotVerify);
             return new[]
             {
-                new AutostartOrt { Pfad = @"HKCU\" + Lauf, Freigabe = "HKCU" + Frei + "Run", Quelle = () => Sprache.T("Only for you", "Nur für dich") },
-                new AutostartOrt { Pfad = @"HKLM\" + Lauf, Freigabe = "HKLM" + Frei + "Run", Quelle = alle },
-                new AutostartOrt { Pfad = @"HKLM\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Run", Freigabe = "HKLM" + Frei + "Run32", Quelle = alle },
-                new AutostartOrt { Ordner = o(Environment.SpecialFolder.Startup), Freigabe = "HKCU" + Frei + "StartupFolder", Quelle = ordner },
-                new AutostartOrt { Ordner = o(Environment.SpecialFolder.CommonStartup), Freigabe = "HKLM" + Frei + "StartupFolder", Quelle = ordner }
+                new StartupLocation { FullPath = @"HKCU\" + RunKey, Approval = "HKCU" + Free + "Run", Source = () => Localization.T("Only for you", "Nur für dich") },
+                new StartupLocation { FullPath = @"HKLM\" + RunKey, Approval = "HKLM" + Free + "Run", Source = all },
+                new StartupLocation { FullPath = @"HKLM\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Run", Approval = "HKLM" + Free + "Run32", Source = all },
+                new StartupLocation { Folder = o(Environment.SpecialFolder.Startup), Approval = "HKCU" + Free + "StartupFolder", Source = folder },
+                new StartupLocation { Folder = o(Environment.SpecialFolder.CommonStartup), Approval = "HKLM" + Free + "StartupFolder", Source = folder }
             };
         }
 
-        // Jede Prüfung läuft für sich. Was zu lange dauert, zum Beispiel ein Ordner, der ins Netzwerk zeigt, hält die anderen nicht auf und gilt als nicht prüfbar.
-        public static List<AutostartEintrag> Lies(IEnumerable<AutostartOrt> orte = null, int warten = 5000, Func<AutostartEintrag, Pruefung> pruefe = null)
+        // Every check runs on its own. One that takes too long, for example a folder that points to the network, does not hold up the others and counts as not checkable.
+        public static List<StartupEntry> Read(IEnumerable<StartupLocation> locations = null, int waiting = 5000, Func<StartupEntry, CheckResult> check = null)
         {
-            var l = new List<AutostartEintrag>(); pruefe = pruefe ?? Pruefe;
-            foreach (var x in orte ?? Orte())
+            var l = new List<StartupEntry>(); check = check ?? Check;
+            foreach (var x in locations ?? Locations())
             {
-                var o = x; if (o.Pfad != null) { Run(l, o); continue; }
-                var t = Neben(() => Ordner(o)); if (Task.WaitAny(new Task[] { t }, warten) == 0) l.AddRange(t.GetAwaiter().GetResult()); else Protokoll.Schreib(Sprache.T("A startup folder does not respond.", "Ein Autostart-Ordner antwortet nicht."));
+                var o = x; if (o.FullPath != null) { Run(l, o); continue; }
+                var t = Beside(() => Folder(o)); if (Task.WaitAny(new Task[] { t }, waiting) == 0) l.AddRange(t.GetAwaiter().GetResult()); else Log.Write(Localization.T("A startup folder does not respond.", "Ein Autostart-Ordner antwortet nicht."));
             }
-            var fragen = l.Select(e => Neben(() =>
+            var ask = l.Select(e => Beside(() =>
             {
-                try { var p = pruefe(e); return Tuple.Create(p, p.Stand == Befund.Gut ? Symbole.Lade(p.Exe) : null); }
-                catch (Exception x) { Protokoll.Schreib(Sprache.T("Startup check: ", "Autostart-Prüfung: ") + x); return Tuple.Create(Offen(() => Sprache.T("The check failed.", "Die Prüfung ist fehlgeschlagen.")), (ImageSource)null); }
+                try { var p = check(e); return Tuple.Create(p, p.State == Finding.Good ? IconStore.Load(p.Exe) : null); }
+                catch (Exception x) { Log.Write(Localization.T("Startup check: ", "Autostart-Prüfung: ") + x); return Tuple.Create(IsOpen(() => Localization.T("The check failed.", "Die Prüfung ist fehlgeschlagen.")), (ImageSource)null); }
             })).ToArray();
-            Task.WaitAll(fragen, warten);
+            Task.WaitAll(ask, waiting);
             for (int i = 0; i < l.Count; i++)
             {
-                var p = fragen[i].IsCompleted ? fragen[i].Result : Tuple.Create(Offen(() => Sprache.T("The location does not respond.", "Der Ort antwortet nicht.")), (ImageSource)null);
-                l[i].Stand = p.Item1.Stand; l[i].Grund = p.Item1.Grund; l[i].Exe = p.Item1.Exe; l[i].Bild = p.Item2;
+                var p = ask[i].IsCompleted ? ask[i].Result : Tuple.Create(IsOpen(() => Localization.T("The location does not respond.", "Der Ort antwortet nicht.")), (ImageSource)null);
+                l[i].State = p.Item1.State; l[i].Reason = p.Item1.Reason; l[i].Exe = p.Item1.Exe; l[i].Picture = p.Item2;
             }
-            // Der Standardwert eines Schlüssels hat keinen Namen. Er zählt nur, wenn er defekt ist.
-            return l.Where(e => e.Name.Length > 0 || e.Defekt).OrderBy(e => e.Name, AbisZ.Regel).ToList();
+            // The default value of a key has no name. It only counts if it is broken.
+            return l.Where(e => e.Name.Length > 0 || e.Broken).OrderBy(e => e.Name, LetterGroups.Rule).ToList();
         }
-        static Task<T> Neben<T>(Func<T> f) { return Task.Factory.StartNew(f, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default); }
+        static Task<T> Beside<T>(Func<T> f) { return Task.Factory.StartNew(f, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default); }
 
-        static void Run(List<AutostartEintrag> l, AutostartOrt o)
+        static void Run(List<StartupEntry> l, StartupLocation o)
         {
-            string rest; string[] namen;
-            using (var w = Registrierung.Wurzel(o.Pfad, out rest)) using (var k = w.OpenSubKey(rest)) { if (k == null) return; namen = k.GetValueNames(); }
-            foreach (var n in namen)
+            string remainder; string[] names;
+            using (var w = RegistryAccess.Root(o.FullPath, out remainder)) using (var k = w.OpenSubKey(remainder)) { if (k == null) return; names = k.GetValueNames(); }
+            foreach (var n in names)
             {
-                var r = Registrierung.LiesRoh(o.Pfad, n); if (r == null) continue;
-                l.Add(new AutostartEintrag { Name = n, Pfad = o.Pfad, Roh = r, Stempel = r.Stempel, Befehl = r.Text ?? "", Quelle = o.Quelle, Freigabe = o.Freigabe, An = IstAn(Registrierung.Lies(o.Freigabe, n) as byte[]) });
+                var r = RegistryAccess.ReadRaw(o.FullPath, n); if (r == null) continue;
+                l.Add(new StartupEntry { Name = n, FullPath = o.FullPath, Raw = r, Stamp = r.Stamp, Command = r.Text ?? "", Source = o.Source, Approval = o.Approval, On = IsOn(RegistryAccess.Read(o.Approval, n) as byte[]) });
             }
         }
 
-        static List<AutostartEintrag> Ordner(AutostartOrt o)
+        static List<StartupEntry> Folder(StartupLocation o)
         {
-            var l = new List<AutostartEintrag>(); if (!Directory.Exists(o.Ordner)) return l;
-            foreach (var f in Directory.GetFiles(o.Ordner).Where(x => !x.EndsWith("desktop.ini", StringComparison.OrdinalIgnoreCase)))
+            var l = new List<StartupEntry>(); if (!Directory.Exists(o.Folder)) return l;
+            foreach (var f in Directory.GetFiles(o.Folder).Where(x => !x.EndsWith("desktop.ini", StringComparison.OrdinalIgnoreCase)))
             {
                 var n = Path.GetFileName(f);
-                l.Add(new AutostartEintrag { Name = n, Befehl = f, Datei = f, Stempel = DateiStempel(f), Quelle = o.Quelle, Freigabe = o.Freigabe, An = IstAn(Registrierung.Lies(o.Freigabe, n) as byte[]) });
+                l.Add(new StartupEntry { Name = n, Command = f, FilePath = f, Stamp = FileStamp(f), Source = o.Source, Approval = o.Approval, On = IsOn(RegistryAccess.Read(o.Approval, n) as byte[]) });
             }
             return l;
         }
-        static string DateiStempel(string f) { var i = new FileInfo(f); return i.Exists ? i.Length + ":" + i.LastWriteTimeUtc.Ticks : null; }
+        static string FileStamp(string f) { var i = new FileInfo(f); return i.Exists ? i.Length + ":" + i.LastWriteTimeUtc.Ticks : null; }
 
-        // Gleiche Ablage wie im Task-Manager: gerades erstes Byte = an, ungerades = aus.
-        public static bool IstAn(byte[] b) { return b == null || b.Length == 0 || b[0] % 2 == 0; }
-        public static byte[] Wert(bool an)
+        // Same storage as in Task Manager: even first byte = on, odd = off.
+        public static bool IsOn(byte[] b) { return b == null || b.Length == 0 || b[0] % 2 == 0; }
+        public static byte[] Value(bool on)
         {
             var b = new byte[12];
-            b[0] = (byte)(an ? 2 : 3);
-            if (!an) BitConverter.GetBytes(DateTime.Now.ToFileTime()).CopyTo(b, 4);
+            b[0] = (byte)(on ? 2 : 3);
+            if (!on) BitConverter.GetBytes(DateTime.Now.ToFileTime()).CopyTo(b, 4);
             return b;
         }
-        public static void Setze(AutostartEintrag e, bool an) { Registrierung.Schreib(e.Freigabe, e.Name, Wert(an), RegistryValueKind.Binary); }
+        public static void Set(StartupEntry e, bool on) { RegistryAccess.Write(e.Approval, e.Name, Value(on), RegistryValueKind.Binary); }
 
-        // ---------- Erkennen ----------
-        static Pruefung Offen(Func<string> grund) { return new Pruefung { Stand = Befund.Offen, Grund = grund }; }
-        static Pruefung Defekt(Func<string> grund) { return new Pruefung { Stand = Befund.Defekt, Grund = grund }; }
-        static Pruefung Netz() { return Offen(() => Sprache.T("It is on the network.", "Liegt im Netzwerk.")); }
-        static Pruefung KeineDatei() { return Offen(() => Sprache.T("It opens an app or an address, not a file.", "Öffnet eine App oder Adresse, keine Datei.")); }
-        static Pruefung Leer() { return Defekt(() => Sprache.T("The command is empty.", "Der Befehl ist leer.")); }
+        // ---------- Detect ----------
+        static CheckResult IsOpen(Func<string> reason) { return new CheckResult { State = Finding.Open, Reason = reason }; }
+        static CheckResult Broken(Func<string> reason) { return new CheckResult { State = Finding.Broken, Reason = reason }; }
+        static CheckResult Network() { return IsOpen(() => Localization.T("It is on the network.", "Liegt im Netzwerk.")); }
+        static CheckResult NoFile() { return IsOpen(() => Localization.T("It opens an app or an address, not a file.", "Öffnet eine App oder Adresse, keine Datei.")); }
+        static CheckResult Empty() { return Broken(() => Localization.T("The command is empty.", "Der Befehl ist leer.")); }
 
-        public static Pruefung Pruefe(AutostartEintrag e)
+        public static CheckResult Check(StartupEntry e)
         {
-            if (e.Datei != null)
+            if (e.FilePath != null)
             {
-                if (e.Datei.StartsWith(@"\\") || Laufwerk(e.Datei) == DriveType.Network) return Netz();
-                if (!e.Datei.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase)) return new Pruefung { Exe = e.Datei };
-                byte[] b; try { b = File.ReadAllBytes(e.Datei); } catch (IOException) { return Zugriff(); } catch (UnauthorizedAccessException) { return Zugriff(); }
-                var p = Verweis(b); if (p.Stand == Befund.Gut) p.Exe = e.Datei; return p;
+                if (e.FilePath.StartsWith(@"\\") || Drive(e.FilePath) == DriveType.Network) return Network();
+                if (!e.FilePath.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase)) return new CheckResult { Exe = e.FilePath };
+                byte[] b; try { b = File.ReadAllBytes(e.FilePath); } catch (IOException) { return Access(); } catch (UnauthorizedAccessException) { return Access(); }
+                var p = Shortcut(b); if (p.State == Finding.Good) p.Exe = e.FilePath; return p;
             }
-            // Windows startet nur Text (REG_SZ und REG_EXPAND_SZ).
-            if (e.Roh.Art == 1 || e.Roh.Art == 2) return Befehl(e.Roh.Text);
-            if (e.Roh.Art == 7) return Offen(() => Sprache.T("The entry has an unusual type.", "Der Eintrag hat einen ungewöhnlichen Typ."));
-            return Defekt(() => Sprache.T("The entry contains no readable command.", "Der Eintrag enthält keinen lesbaren Befehl."));
+            // Windows only starts text (REG_SZ and REG_EXPAND_SZ).
+            if (e.Raw.Kind == 1 || e.Raw.Kind == 2) return Command(e.Raw.Text);
+            if (e.Raw.Kind == 7) return IsOpen(() => Localization.T("The entry has an unusual type.", "Der Eintrag hat einen ungewöhnlichen Typ."));
+            return Broken(() => Localization.T("The entry contains no readable command.", "Der Eintrag enthält keinen lesbaren Befehl."));
         }
 
-        public static Pruefung Befehl(string befehl)
+        public static CheckResult Command(string command)
         {
-            var s = Environment.ExpandEnvironmentVariables(befehl ?? "").Trim();
-            if (s.Trim('"', ' ', '\t').Length == 0) return Leer();
-            var f = Finde(s); if (f.Stand == Befund.Gut) return Dahinter(f.Exe, f.Rest);
-            // %ProgramFiles% heißt für 32-Bit-Programme ein anderer Ordner als für WUT.
-            var anders = Regex.Replace(befehl, "%((?:Common)?ProgramFiles)%", "%$1(x86)%", RegexOptions.IgnoreCase);
-            return f.Stand == Befund.Defekt && anders != befehl && Finde(Environment.ExpandEnvironmentVariables(anders).Trim()).Stand != Befund.Defekt ? Bitzahl() : f;
+            var s = Environment.ExpandEnvironmentVariables(command ?? "").Trim();
+            if (s.Trim('"', ' ', '\t').Length == 0) return Empty();
+            var f = Find(s); if (f.State == Finding.Good) return Following(f.Exe, f.Remainder);
+            // %ProgramFiles% is a different folder for 32-bit programs than for WUT.
+            var differs = Regex.Replace(command, "%((?:Common)?ProgramFiles)%", "%$1(x86)%", RegexOptions.IgnoreCase);
+            return f.State == Finding.Broken && differs != command && Find(Environment.ExpandEnvironmentVariables(differs).Trim()).State != Finding.Broken ? Bitness() : f;
         }
 
-        // Manche Programme starten nur ein anderes. Geprüft wird das nur, wenn dessen Pfad eindeutig dasteht.
-        static Pruefung Dahinter(string exe, string argumente)
+        // Some programs only start another one. That is only checked if its path is stated unambiguously.
+        static CheckResult Following(string exe, string arguments)
         {
-            var innen = Inneres(Path.GetFileNameWithoutExtension(exe).ToLowerInvariant(), Environment.ExpandEnvironmentVariables(argumente).Trim());
-            if (innen != null && Regex.IsMatch(innen, @"^""?([A-Za-z]:[\\/]|\\\\)")) { var g = Finde(innen); if (g.Stand != Befund.Gut) return g; }
-            return new Pruefung { Exe = exe };
+            var inside = Inner(Path.GetFileNameWithoutExtension(exe).ToLowerInvariant(), Environment.ExpandEnvironmentVariables(arguments).Trim());
+            if (inside != null && Regex.IsMatch(inside, @"^""?([A-Za-z]:[\\/]|\\\\)")) { var g = Find(inside); if (g.State != Finding.Good) return g; }
+            return new CheckResult { Exe = exe };
         }
-        static string Inneres(string wirt, string a)
+        static string Inner(string host, string a)
         {
             Match m;
-            switch (wirt)
+            switch (host)
             {
                 case "rundll32": m = Regex.Match(a, @"^(""[^""]+\.(?:dll|cpl|ocx)""|[^"",]+?\.(?:dll|cpl|ocx)(?=[,\s]|$))", RegexOptions.IgnoreCase); return m.Success ? m.Value : null;
                 case "wscript": case "cscript": return Regex.Replace(a, @"^(//\S+\s+)+", "");
@@ -179,219 +180,219 @@ namespace WinUtilityTools
             }
         }
 
-        const string Endungen = "exe|com|bat|cmd|scr|pif|vbs|vbe|js|jse|wsf|ps1|lnk|dll|cpl|ocx|hta|msi|jar";
-        static readonly string[] Ausfuehrbar = { ".exe", ".com", ".bat", ".cmd" };
+        const string Extensions = "exe|com|bat|cmd|scr|pif|vbs|vbe|js|jse|wsf|ps1|lnk|dll|cpl|ocx|hta|msi|jar";
+        static readonly string[] Executable = { ".exe", ".com", ".bat", ".cmd" };
 
-        // Findet das Programm am Anfang eines Befehls. Ohne Anführungszeichen ist offen, wo der Pfad endet: Windows probiert dann jedes Leerzeichen, also auch WUT.
-        static Pruefung Finde(string s)
+        // Finds the program at the start of a command. Without quotation marks it is open where the path ends: Windows then tries every space, so WUT does too.
+        static CheckResult Find(string s)
         {
-            var m = Regex.Match(s, "^\"([^\"]*)\"?(.*)$", RegexOptions.Singleline); var kopf = (m.Success ? m.Groups[1].Value : s).Trim(); var hinten = m.Success ? m.Groups[2].Value : "";
-            if (kopf.Length == 0) return Offen(() => Sprache.T("The command is unusual.", "Der Befehl ist ungewöhnlich."));
-            if (Regex.IsMatch(kopf, @"^\\(\\|\?)\?\\[A-Za-z]:\\")) kopf = kopf.Substring(4);
-            if (kopf.StartsWith(@"\\")) return Netz();
-            if (Regex.IsMatch(kopf, @"^[A-Za-z]:[\\/]")) return Absolut(kopf, hinten);
-            if (Regex.IsMatch(kopf, @"^(::|[A-Za-z][A-Za-z0-9+.-]+:)")) return KeineDatei();
-            var wort = Regex.Match(kopf, @"^\S+").Value;
-            if (Regex.IsMatch(wort, "%[^%]+%")) return Variable();
-            if (wort.IndexOfAny(new[] { '\\', '/', ':' }) >= 0) return Offen(() => Sprache.T("The path is incomplete.", "Der Pfad ist unvollständig."));
-            return Benannt(kopf, hinten, m.Success ? kopf : wort);
+            var m = Regex.Match(s, "^\"([^\"]*)\"?(.*)$", RegexOptions.Singleline); var header = (m.Success ? m.Groups[1].Value : s).Trim(); var back = m.Success ? m.Groups[2].Value : "";
+            if (header.Length == 0) return IsOpen(() => Localization.T("The command is unusual.", "Der Befehl ist ungewöhnlich."));
+            if (Regex.IsMatch(header, @"^\\(\\|\?)\?\\[A-Za-z]:\\")) header = header.Substring(4);
+            if (header.StartsWith(@"\\")) return Network();
+            if (Regex.IsMatch(header, @"^[A-Za-z]:[\\/]")) return Absolute(header, back);
+            if (Regex.IsMatch(header, @"^(::|[A-Za-z][A-Za-z0-9+.-]+:)")) return NoFile();
+            var word = Regex.Match(header, @"^\S+").Value;
+            if (Regex.IsMatch(word, "%[^%]+%")) return Variable();
+            if (word.IndexOfAny(new[] { '\\', '/', ':' }) >= 0) return IsOpen(() => Localization.T("The path is incomplete.", "Der Pfad ist unvollständig."));
+            return Named(header, back, m.Success ? header : word);
         }
-        static Pruefung Variable() { return Offen(() => Sprache.T("It contains an unknown variable.", "Enthält eine unbekannte Variable.")); }
-        static Pruefung Zugriff() { return Offen(() => Sprache.T("Windows denies access.", "Windows verweigert den Zugriff.")); }
+        static CheckResult Variable() { return IsOpen(() => Localization.T("It contains an unknown variable.", "Enthält eine unbekannte Variable.")); }
+        static CheckResult Access() { return IsOpen(() => Localization.T("Windows denies access.", "Windows verweigert den Zugriff.")); }
 
-        static IEnumerable<string> Anfaenge(string s)
+        static IEnumerable<string> Prefixes(string s)
         {
-            var orte = Regex.Matches(s, @"(?<=\S)(?=\s|$)|(?<=\.(" + Endungen + @"))(?![\w.])", RegexOptions.IgnoreCase).Cast<Match>().Select(x => x.Index).Distinct().Take(100);
-            return orte.Select(i => s.Substring(0, i));
+            var locations = Regex.Matches(s, @"(?<=\S)(?=\s|$)|(?<=\.(" + Extensions + @"))(?![\w.])", RegexOptions.IgnoreCase).Cast<Match>().Select(x => x.Index).Distinct().Take(100);
+            return locations.Select(i => s.Substring(0, i));
         }
-        static IEnumerable<string> MitEndung(string p) { return new[] { p }.Concat(Regex.IsMatch(p, @"\.(" + Endungen + ")$", RegexOptions.IgnoreCase) ? new string[0] : Ausfuehrbar.Select(x => p + x)); }
+        static IEnumerable<string> WithExtension(string p) { return new[] { p }.Concat(Regex.IsMatch(p, @"\.(" + Extensions + ")$", RegexOptions.IgnoreCase) ? new string[0] : Executable.Select(x => p + x)); }
 
-        static Pruefung Absolut(string kopf, string hinten)
+        static CheckResult Absolute(string header, string back)
         {
-            var art = Laufwerk(kopf); if (art == DriveType.Network) return Netz();
-            if (art == DriveType.NoRootDirectory || art == DriveType.Unknown) return Offen(() => Sprache.T("Drive " + kopf[0] + ": is not available right now.", "Laufwerk " + kopf[0] + ": ist gerade nicht vorhanden."));
-            var unklar = false;
-            foreach (var a in Anfaenge(kopf)) foreach (var p in MitEndung(a))
+            var kind = Drive(header); if (kind == DriveType.Network) return Network();
+            if (kind == DriveType.NoRootDirectory || kind == DriveType.Unknown) return IsOpen(() => Localization.T("Drive " + header[0] + ": is not available right now.", "Laufwerk " + header[0] + ": ist gerade nicht vorhanden."));
+            var unclear = false;
+            foreach (var a in Prefixes(header)) foreach (var p in WithExtension(a))
             {
-                // Ein Ordner zählt nur, wenn er der ganze Pfad ist. Sonst gälte schon „C:\Program Files“ als Fund.
-                var da = Da(p, p == kopf); if (da == true) return new Pruefung { Exe = p, Rest = kopf.Substring(a.Length) + hinten }; if (da == null) unklar = true;
+                // A folder only counts if it is the whole path. Otherwise "C:\Program Files" would already be a hit.
+                var present = Present(p, p == header); if (present == true) return new CheckResult { Exe = p, Remainder = header.Substring(a.Length) + back }; if (present == null) unclear = true;
             }
-            if (unklar) return Zugriff();
-            var m = Regex.Match(kopf, @"^.+?\.(" + Endungen + @")(?![\w.])", RegexOptions.IgnoreCase); var fehlt = m.Success ? m.Value : kopf;
-            if (Regex.IsMatch(fehlt, "%[^%]+%")) return Variable();
-            if (art != DriveType.Fixed && art != DriveType.Ram) return Offen(() => Sprache.T("It is on a removable drive.", "Liegt auf einem Wechseldatenträger."));
-            // 32-Bit-Programme sehen manche Ordner unter anderem Namen. Liegt die Datei dort, ist der Eintrag vielleicht richtig.
-            if (Anders(kopf).SelectMany(Anfaenge).SelectMany(MitEndung).Any(p => Da(p, false) != false)) return Bitzahl();
-            return Defekt(() => Sprache.T("File not found: ", "Datei nicht gefunden: ") + fehlt);
+            if (unclear) return Access();
+            var m = Regex.Match(header, @"^.+?\.(" + Extensions + @")(?![\w.])", RegexOptions.IgnoreCase); var missing = m.Success ? m.Value : header;
+            if (Regex.IsMatch(missing, "%[^%]+%")) return Variable();
+            if (kind != DriveType.Fixed && kind != DriveType.Ram) return IsOpen(() => Localization.T("It is on a removable drive.", "Liegt auf einem Wechseldatenträger."));
+            // 32-bit programs see some folders under a different name. If the file is there, the entry may be right.
+            if (Differs(header).SelectMany(Prefixes).SelectMany(WithExtension).Any(p => Present(p, false) != false)) return Bitness();
+            return Broken(() => Localization.T("File not found: ", "Datei nicht gefunden: ") + missing);
         }
-        static Pruefung Bitzahl() { return Offen(() => Sprache.T("The file is only in the folder for programs with a different bitness.", "Die Datei liegt nur im Ordner für Programme mit anderer Bitzahl.")); }
-        static IEnumerable<string> Anders(string p)
+        static CheckResult Bitness() { return IsOpen(() => Localization.T("The file is only in the folder for programs with a different bitness.", "Die Datei liegt nur im Ordner für Programme mit anderer Bitzahl.")); }
+        static IEnumerable<string> Differs(string p)
         {
             var win = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
             foreach (var x in new[] { new[] { win + @"\System32", win + @"\SysWOW64" }, new[] { win + @"\SysWOW64", win + @"\System32" }, new[] { win + @"\Sysnative", win + @"\System32" } })
                 if (p.StartsWith(x[0] + @"\", StringComparison.OrdinalIgnoreCase)) yield return x[1] + p.Substring(x[0].Length);
         }
 
-        static DriveType Laufwerk(string pfad) { return new DriveInfo(pfad.Substring(0, 1)).DriveType; }
+        static DriveType Drive(string path) { return new DriveInfo(path.Substring(0, 1)).DriveType; }
 
-        // true oder false nur, wenn es sicher ist. null: kein Zugriff, oder ein Ordner auf dem Weg zeigt woandershin, vielleicht auf ein Laufwerk, das gerade fehlt.
-        static bool? Da(string pfad, bool ordner)
+        // true or false only if it is certain. null: no access, or a folder on the way points elsewhere, perhaps to a drive that is missing right now.
+        static bool? Present(string path, bool folder)
         {
-            try { return (File.GetAttributes(pfad) & FileAttributes.Directory) == 0 || ordner; }
-            catch (Exception x) { var f = Fehlt(x); if (f != true) return f == null ? (bool?)null : false; }
-            pfad = pfad.Replace('/', '\\'); for (var o = pfad.LastIndexOf('\\'); o > 2; o = pfad.LastIndexOf('\\', o - 1))
-                try { if ((File.GetAttributes(pfad.Substring(0, o)) & FileAttributes.ReparsePoint) != 0) return null; }
-                catch (Exception x) { if (Fehlt(x) == null) return null; }
+            try { return (File.GetAttributes(path) & FileAttributes.Directory) == 0 || folder; }
+            catch (Exception x) { var f = Missing(x); if (f != true) return f == null ? (bool?)null : false; }
+            path = path.Replace('/', '\\'); for (var o = path.LastIndexOf('\\'); o > 2; o = path.LastIndexOf('\\', o - 1))
+                try { if ((File.GetAttributes(path.Substring(0, o)) & FileAttributes.ReparsePoint) != 0) return null; }
+                catch (Exception x) { if (Missing(x) == null) return null; }
             return false;
         }
-        // true: gibt es nicht, false: kann gar kein Pfad sein, null: unklar.
-        static bool? Fehlt(Exception x)
+        // true: does not exist, false: cannot be a path at all, null: unclear.
+        static bool? Missing(Exception x)
         {
             if (x is FileNotFoundException || x is DirectoryNotFoundException) return true;
             if (x is ArgumentException || x is NotSupportedException) return false;
-            var c = x.HResult & 0xFFFF; if (x is IOException && (c == 123 || c == 161)) return false; // ungültiger Name
+            var c = x.HResult & 0xFFFF; if (x is IOException && (c == 123 || c == 161)) return false; // invalid name
             return null;
         }
 
-        // Nur ein Name: Windows sucht im Suchpfad und unter „App Paths“.
-        static Pruefung Benannt(string kopf, string hinten, string wort)
+        // Only a name: Windows looks in the search path and under "App Paths".
+        static CheckResult Named(string header, string back, string word)
         {
-            var unklar = false; var ordner = new List<string>();
+            var unclear = false; var folder = new List<string>();
             foreach (var x in new[] { Environment.SystemDirectory, Environment.GetFolderPath(Environment.SpecialFolder.SystemX86), Environment.GetFolderPath(Environment.SpecialFolder.Windows), Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData) + @"\Microsoft\WindowsApps" }
                 .Concat(new[] { EnvironmentVariableTarget.Process, EnvironmentVariableTarget.User, EnvironmentVariableTarget.Machine }.SelectMany(z => Environment.ExpandEnvironmentVariables(Environment.GetEnvironmentVariable("PATH", z) ?? "").Split(';'))).Select(x => x.Trim(' ', '"').TrimEnd('\\')).Distinct(StringComparer.OrdinalIgnoreCase))
             {
-                if (x.StartsWith(@"\\")) { unklar = true; continue; }
+                if (x.StartsWith(@"\\")) { unclear = true; continue; }
                 if (!Regex.IsMatch(x, @"^[A-Za-z]:(\\|$)")) continue;
-                var art = Laufwerk(x); if (art == DriveType.Fixed || art == DriveType.Ram) ordner.Add(x); else unklar = true;
+                var kind = Drive(x); if (kind == DriveType.Fixed || kind == DriveType.Ram) folder.Add(x); else unclear = true;
             }
-            foreach (var a in Anfaenge(kopf)) foreach (var n in MitEndung(a))
+            foreach (var a in Prefixes(header)) foreach (var n in WithExtension(a))
             {
-                foreach (var o in ordner) { var da = Da(o + "\\" + n, false); if (da == true) return new Pruefung { Exe = o + "\\" + n, Rest = kopf.Substring(a.Length) + hinten }; if (da == null) unklar = true; }
+                foreach (var o in folder) { var present = Present(o + "\\" + n, false); if (present == true) return new CheckResult { Exe = o + "\\" + n, Remainder = header.Substring(a.Length) + back }; if (present == null) unclear = true; }
             }
-            Pruefung schlecht = null;
-            foreach (var n in MitEndung(wort)) foreach (var w in new[] { @"HKCU\Software\", @"HKLM\SOFTWARE\", @"HKLM\SOFTWARE\WOW6432Node\" })
+            CheckResult poor = null;
+            foreach (var n in WithExtension(word)) foreach (var w in new[] { @"HKCU\Software\", @"HKLM\SOFTWARE\", @"HKLM\SOFTWARE\WOW6432Node\" })
             {
-                var v = Registrierung.Lies(w + @"Microsoft\Windows\CurrentVersion\App Paths\" + n, "") as string; if (string.IsNullOrWhiteSpace(v)) continue;
-                v = Environment.ExpandEnvironmentVariables(v).Trim(); if (!Regex.IsMatch(v, @"^""?([A-Za-z]:[\\/]|\\\\)")) { unklar = true; continue; }
-                var p = Finde(v); if (p.Stand != Befund.Defekt) { p.Rest = kopf.Substring(Math.Min(wort.Length, kopf.Length)) + hinten; return p; } schlecht = p;
+                var v = RegistryAccess.Read(w + @"Microsoft\Windows\CurrentVersion\App Paths\" + n, "") as string; if (string.IsNullOrWhiteSpace(v)) continue;
+                v = Environment.ExpandEnvironmentVariables(v).Trim(); if (!Regex.IsMatch(v, @"^""?([A-Za-z]:[\\/]|\\\\)")) { unclear = true; continue; }
+                var p = Find(v); if (p.State != Finding.Broken) { p.Remainder = header.Substring(Math.Min(word.Length, header.Length)) + back; return p; } poor = p;
             }
-            if (unklar) return Offen(() => Sprache.T("“" + wort + "” was not found, but not every folder could be searched.", "„" + wort + "“ wurde nicht gefunden, aber nicht jeder Ordner ließ sich durchsuchen."));
-            return schlecht ?? Defekt(() => Sprache.T("Program not found: ", "Programm nicht gefunden: ") + wort);
+            if (unclear) return IsOpen(() => Localization.T("“" + word + "” was not found, but not every folder could be searched.", "„" + word + "“ wurde nicht gefunden, aber nicht jeder Ordner ließ sich durchsuchen."));
+            return poor ?? Broken(() => Localization.T("Program not found: ", "Programm nicht gefunden: ") + word);
         }
 
-        // ---------- Verknüpfungen ----------
-        // Liest eine .lnk-Datei selbst (Format: MS-SHLLINK). So sucht Windows nicht nebenbei im Netzwerk nach dem Ziel.
-        internal static Pruefung Verweis(byte[] b)
+        // ---------- Shortcuts ----------
+        // Reads a .lnk file itself (format: MS-SHLLINK). That way Windows does not search the network for the target on the side.
+        internal static CheckResult Shortcut(byte[] b)
         {
-            List<string> ziele; string argumente; var unlesbar = LiesVerweis(b, out ziele, out argumente); if (unlesbar != null) return unlesbar;
-            Pruefung schlecht = null;
-            foreach (var z in ziele)
+            List<string> targets; string arguments; var unreadable = ReadShortcut(b, out targets, out arguments); if (unreadable != null) return unreadable;
+            CheckResult poor = null;
+            foreach (var z in targets)
             {
-                var p = Finde("\"" + z + "\""); if (p.Stand == Befund.Gut) return Dahinter(p.Exe, argumente);
-                if (schlecht == null || p.Stand == Befund.Offen) schlecht = p;
+                var p = Find("\"" + z + "\""); if (p.State == Finding.Good) return Following(p.Exe, arguments);
+                if (poor == null || p.State == Finding.Open) poor = p;
             }
-            return schlecht.Stand == Befund.Offen ? schlecht : Defekt(() => Sprache.T("The target of the shortcut is missing: ", "Das Ziel der Verknüpfung fehlt: ") + ziele[0]);
+            return poor.State == Finding.Open ? poor : Broken(() => Localization.T("The target of the shortcut is missing: ", "Das Ziel der Verknüpfung fehlt: ") + targets[0]);
         }
-        // Wohin eine Verknüpfung zeigt, auch wenn das Ziel fehlt. Leer, wenn sich das nicht sagen lässt.
-        internal static List<string> Ziele(byte[] b) { List<string> z; string a; return LiesVerweis(b, out z, out a) == null ? z : new List<string>(); }
-        // null, wenn sie lesbar ist und auf eine Datei zeigt.
-        static Pruefung LiesVerweis(byte[] b, out List<string> gefunden, out string argumente)
+        // Where a shortcut points to, even if the target is missing. Empty if that cannot be said.
+        internal static List<string> Targets(byte[] b) { List<string> z; string a; return ReadShortcut(b, out z, out a) == null ? z : new List<string>(); }
+        // null if it is readable and points to a file.
+        static CheckResult ReadShortcut(byte[] b, out List<string> found, out string arguments)
         {
-            gefunden = null; argumente = "";
-            if (b.Length < 76 || BitConverter.ToInt32(b, 0) != 76 || new Guid(b.Skip(4).Take(16).ToArray()) != new Guid("00021401-0000-0000-C000-000000000046")) return Defekt(() => Sprache.T("The shortcut can't be read.", "Die Verknüpfung ist nicht lesbar."));
-            var ziele = new List<string>(); var f = BitConverter.ToInt32(b, 20);
+            found = null; arguments = "";
+            if (b.Length < 76 || BitConverter.ToInt32(b, 0) != 76 || new Guid(b.Skip(4).Take(16).ToArray()) != new Guid("00021401-0000-0000-C000-000000000046")) return Broken(() => Localization.T("The shortcut can't be read.", "Die Verknüpfung ist nicht lesbar."));
+            var targets = new List<string>(); var f = BitConverter.ToInt32(b, 20);
             try
             {
                 var i = 76; if ((f & 1) != 0) i += 2 + BitConverter.ToUInt16(b, i);
                 if ((f & 2) != 0)
                 {
-                    var h = BitConverter.ToInt32(b, i + 4); var art = BitConverter.ToInt32(b, i + 8); var von = i; Func<int, int> ort = x => von + BitConverter.ToInt32(b, von + x);
-                    if ((art & 1) != 0) ziele.Add(h >= 36 ? Zeichen(b, ort(28), true) + Zeichen(b, ort(32), true) : Zeichen(b, ort(16), false) + Zeichen(b, ort(24), false));
-                    else if ((art & 2) != 0) return Netz();
+                    var h = BitConverter.ToInt32(b, i + 4); var kind = BitConverter.ToInt32(b, i + 8); var from = i; Func<int, int> location = x => from + BitConverter.ToInt32(b, from + x);
+                    if ((kind & 1) != 0) targets.Add(h >= 36 ? Glyph(b, location(28), true) + Glyph(b, location(32), true) : Glyph(b, location(16), false) + Glyph(b, location(24), false));
+                    else if ((kind & 2) != 0) return Network();
                     i += BitConverter.ToInt32(b, i);
                 }
-                var breit = (f & 128) != 0;
+                var wide = (f & 128) != 0;
                 foreach (var x in new[] { 4, 8, 16, 32, 64 }.Where(x => (f & x) != 0))
                 {
-                    var n = BitConverter.ToUInt16(b, i) * (breit ? 2 : 1); if (x == 32) argumente = (breit ? Encoding.Unicode : Encoding.Default).GetString(b, i + 2, n); i += 2 + n;
+                    var n = BitConverter.ToUInt16(b, i) * (wide ? 2 : 1); if (x == 32) arguments = (wide ? Encoding.Unicode : Encoding.Default).GetString(b, i + 2, n); i += 2 + n;
                 }
                 for (int n; i + 8 <= b.Length && (n = BitConverter.ToInt32(b, i)) >= 8; i += n)
-                    if (BitConverter.ToUInt32(b, i + 4) == 0xA0000001) ziele.Add(Zeichen(b, i + 268, true));
+                    if (BitConverter.ToUInt32(b, i + 4) == 0xA0000001) targets.Add(Glyph(b, i + 268, true));
             }
-            catch (ArgumentException) { return Offen(() => Sprache.T("The shortcut is unusual.", "Die Verknüpfung ist ungewöhnlich.")); }
-            // Von Windows Installer verwaltet: Das Ziel steht nicht in der Datei.
-            ziele = ziele.Select(z => Environment.ExpandEnvironmentVariables(z).Trim()).Where(z => z.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList(); if ((f & 0x1000) != 0 || ziele.Count == 0) return KeineDatei();
-            gefunden = ziele; return null;
+            catch (ArgumentException) { return IsOpen(() => Localization.T("The shortcut is unusual.", "Die Verknüpfung ist ungewöhnlich.")); }
+            // Managed by Windows Installer: the target is not in the file.
+            targets = targets.Select(z => Environment.ExpandEnvironmentVariables(z).Trim()).Where(z => z.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList(); if ((f & 0x1000) != 0 || targets.Count == 0) return NoFile();
+            found = targets; return null;
         }
-        static string Zeichen(byte[] b, int i, bool breit)
+        static string Glyph(byte[] b, int i, bool wide)
         {
             if (i < 0 || i >= b.Length) throw new ArgumentException();
-            var e = i; while (e + (breit ? 1 : 0) < b.Length && (b[e] != 0 || (breit && b[e + 1] != 0))) e += breit ? 2 : 1;
-            return (breit ? Encoding.Unicode : Encoding.Default).GetString(b, i, e - i);
+            var e = i; while (e + (wide ? 1 : 0) < b.Length && (b[e] != 0 || (wide && b[e + 1] != 0))) e += wide ? 2 : 1;
+            return (wide ? Encoding.Unicode : Encoding.Default).GetString(b, i, e - i);
         }
 
-        // ---------- Löschen und zurückholen ----------
-        // Gelöschte Dateien liegen hier, damit der Verlauf sie zurückholen kann. Ihre Prüfsumme steht bei der Sicherung unter HKLM, an der Datei hier zu drehen bringt also nichts.
-        internal static string Ablage = Path.Combine(Lage.JePc, "Startup");
-        static string Summe(Stream s) { using (var h = System.Security.Cryptography.SHA256.Create()) { s.Position = 0; return BitConverter.ToString(h.ComputeHash(s)); } }
+        // ---------- Delete and bring back ----------
+        // Deleted files are kept here so that the history can bring them back. Their checksum is stored with the backup under HKLM, so tampering with the file here achieves nothing.
+        internal static string Storage = Path.Combine(AppLocation.PerPc, "Startup");
+        static string Hash(Stream s) { using (var h = System.Security.Cryptography.SHA256.Create()) { s.Position = 0; return BitConverter.ToString(h.ComputeHash(s)); } }
 
-        // Löscht genau diesen Wert oder diese Datei und den gemerkten Schalter dazu, sonst nichts.
-        public static void Loesche(AutostartEintrag e, string id)
+        // Deletes exactly this value or this file and the remembered switch with it, nothing else.
+        public static void Delete(StartupEntry e, string id)
         {
-            var roh = e.Datei == null ? Registrierung.LiesRoh(e.Pfad, e.Name) : null; var jetzt = e.Datei != null ? DateiStempel(e.Datei) : roh == null ? null : roh.Stempel;
-            if (jetzt == null) throw new Veraltet(new Meldung("This entry no longer exists. Nothing was deleted.", "Diesen Eintrag gibt es nicht mehr. Es wurde nichts gelöscht."));
-            if (jetzt != e.Stempel) throw new Veraltet(new Meldung("This entry has changed in the meantime. Nothing was deleted. Look at it again and queue it once more if you still want to delete it.", "Dieser Eintrag hat sich inzwischen geändert. Es wurde nichts gelöscht. Sieh ihn dir noch einmal an und merke ihn neu vor, wenn er weg soll."));
-            if (e.Defekt && Pruefe(e).Stand != Befund.Defekt) throw new Veraltet(new Meldung("This entry is no longer broken. Nothing was deleted. Queue it once more if you still want to delete it.", "Dieser Eintrag ist nicht mehr defekt. Es wurde nichts gelöscht. Merke ihn neu vor, wenn er trotzdem weg soll."));
-            var frei = Registrierung.LiesRoh(e.Freigabe, e.Name);
-            var s = new AutostartSicherung { Zeit = Zeit.Jetzt(), Name = e.Name, Befehl = e.Befehl, Freigabe = e.Freigabe, Pfad = e.Pfad, Datei = e.Datei };
-            if (frei != null) { s.FreiArt = frei.Art; s.FreiWert = Convert.ToBase64String(frei.Daten); }
-            if (e.Datei == null)
+            var raw = e.FilePath == null ? RegistryAccess.ReadRaw(e.FullPath, e.Name) : null; var now = e.FilePath != null ? FileStamp(e.FilePath) : raw == null ? null : raw.Stamp;
+            if (now == null) throw new OutdatedException(new UserError("This entry no longer exists. Nothing was deleted.", "Diesen Eintrag gibt es nicht mehr. Es wurde nichts gelöscht."));
+            if (now != e.Stamp) throw new OutdatedException(new UserError("This entry has changed in the meantime. Nothing was deleted. Look at it again and queue it once more if you still want to delete it.", "Dieser Eintrag hat sich inzwischen geändert. Es wurde nichts gelöscht. Sieh ihn dir noch einmal an und merke ihn neu vor, wenn er weg soll."));
+            if (e.Broken && Check(e).State != Finding.Broken) throw new OutdatedException(new UserError("This entry is no longer broken. Nothing was deleted. Queue it once more if you still want to delete it.", "Dieser Eintrag ist nicht mehr defekt. Es wurde nichts gelöscht. Merke ihn neu vor, wenn er trotzdem weg soll."));
+            var free = RegistryAccess.ReadRaw(e.Approval, e.Name);
+            var s = new StartupBackup { Zeit = Clock.Now(), Name = e.Name, Befehl = e.Command, Freigabe = e.Approval, Pfad = e.FullPath, Datei = e.FilePath };
+            if (free != null) { s.FreiArt = free.Kind; s.FreiWert = Convert.ToBase64String(free.Data); }
+            if (e.FilePath == null)
             {
-                s.Art = roh.Art; s.Wert = Convert.ToBase64String(roh.Daten); Speicher.Lege(id, s);
-                try { Registrierung.LoescheWert(e.Pfad, e.Name); } catch { Vergiss(id); throw; }
+                s.Art = raw.Kind; s.Wert = Convert.ToBase64String(raw.Data); BackupStore.Put(id, s);
+                try { RegistryAccess.DeleteValue(e.FullPath, e.Name); } catch { Forget(id); throw; }
             }
             else
             {
-                Directory.CreateDirectory(Ablage); var kopie = Path.Combine(Ablage, id);
-                // Solange die Datei offen ist, kann sie niemand ändern.
-                using (var d = new FileStream(e.Datei, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete))
+                Directory.CreateDirectory(Storage); var copy = Path.Combine(Storage, id);
+                // Nobody can change the file while it is open.
+                using (var d = new FileStream(e.FilePath, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete))
                 {
-                    s.Summe = Summe(d); File.Copy(e.Datei, kopie, true);
-                    using (var k = File.OpenRead(kopie)) if (Summe(k) != s.Summe) throw new IOException(Sprache.T("The backup copy is faulty. Nothing was deleted.", "Die Sicherungskopie ist fehlerhaft. Es wurde nichts gelöscht."));
-                    Speicher.Lege(id, s); var a = File.GetAttributes(e.Datei);
-                    try { if ((a & FileAttributes.ReadOnly) != 0) File.SetAttributes(e.Datei, a & ~FileAttributes.ReadOnly); File.Delete(e.Datei); }
-                    catch { if (File.Exists(e.Datei)) File.SetAttributes(e.Datei, a); Vergiss(id); throw; }
+                    s.Summe = Hash(d); File.Copy(e.FilePath, copy, true);
+                    using (var k = File.OpenRead(copy)) if (Hash(k) != s.Summe) throw new IOException(Localization.T("The backup copy is faulty. Nothing was deleted.", "Die Sicherungskopie ist fehlerhaft. Es wurde nichts gelöscht."));
+                    BackupStore.Put(id, s); var a = File.GetAttributes(e.FilePath);
+                    try { if ((a & FileAttributes.ReadOnly) != 0) File.SetAttributes(e.FilePath, a & ~FileAttributes.ReadOnly); File.Delete(e.FilePath); }
+                    catch { if (File.Exists(e.FilePath)) File.SetAttributes(e.FilePath, a); Forget(id); throw; }
                 }
             }
-            // Bleibt der Schalter stehen, käme ein neuer Eintrag mit diesem Namen womöglich ausgeschaltet zur Welt. Dann lieber alles wie vorher.
-            try { Registrierung.LoescheWert(e.Freigabe, e.Name); } catch { Hole(id); throw; }
+            // If the switch stayed, a new entry with this name might be born switched off. Then rather everything as before.
+            try { RegistryAccess.DeleteValue(e.Approval, e.Name); } catch { Fetch(id); throw; }
         }
 
-        public static AutostartSicherung Gesichert(string id) { return Speicher.Hole<AutostartSicherung>(id); }
-        public static void Hole(string id)
+        public static StartupBackup BackedUp(string id) { return BackupStore.Fetch<StartupBackup>(id); }
+        public static void Fetch(string id)
         {
-            var s = Gesichert(id); if (s == null) throw new Meldung("There is no backup for this entry anymore.", "Für diesen Eintrag gibt es keine Sicherung mehr.");
-            if (s.Datei != null ? File.Exists(s.Datei) || Directory.Exists(s.Datei) : Registrierung.LiesRoh(s.Pfad, s.Name) != null)
-                throw new Meldung("There already is a startup entry with this name. It was not overwritten.", "Es gibt schon einen Autostart-Eintrag mit diesem Namen. Er wurde nicht überschrieben.");
-            // Zuerst der Schalter, damit ein ausgeschalteter Eintrag nie kurz eingeschaltet ist.
-            Action schalter = () => { if (s.FreiWert == null) Registrierung.LoescheWert(s.Freigabe, s.Name); else Registrierung.SchreibRoh(s.Freigabe, s.Name, new RohWert { Art = s.FreiArt, Daten = Convert.FromBase64String(s.FreiWert) }); };
-            if (s.Datei == null) { schalter(); Registrierung.SchreibRoh(s.Pfad, s.Name, new RohWert { Art = s.Art, Daten = Convert.FromBase64String(s.Wert) }); }
+            var s = BackedUp(id); if (s == null) throw new UserError("There is no backup for this entry anymore.", "Für diesen Eintrag gibt es keine Sicherung mehr.");
+            if (s.Datei != null ? File.Exists(s.Datei) || Directory.Exists(s.Datei) : RegistryAccess.ReadRaw(s.Pfad, s.Name) != null)
+                throw new UserError("There already is a startup entry with this name. It was not overwritten.", "Es gibt schon einen Autostart-Eintrag mit diesem Namen. Er wurde nicht überschrieben.");
+            // The switch first, so that a switched-off entry is never on for a moment.
+            Action switches = () => { if (s.FreiWert == null) RegistryAccess.DeleteValue(s.Freigabe, s.Name); else RegistryAccess.WriteRaw(s.Freigabe, s.Name, new RawValue { Kind = s.FreiArt, Data = Convert.FromBase64String(s.FreiWert) }); };
+            if (s.Datei == null) { switches(); RegistryAccess.WriteRaw(s.Pfad, s.Name, new RawValue { Kind = s.Art, Data = Convert.FromBase64String(s.Wert) }); }
             else
             {
-                var kopie = Path.Combine(Ablage, id); if (!File.Exists(kopie)) throw new Meldung("The backed-up file is missing.", "Die gesicherte Datei fehlt.");
-                using (var d = new FileStream(kopie, FileMode.Open, FileAccess.Read, FileShare.Read))
+                var copy = Path.Combine(Storage, id); if (!File.Exists(copy)) throw new UserError("The backed-up file is missing.", "Die gesicherte Datei fehlt.");
+                using (var d = new FileStream(copy, FileMode.Open, FileAccess.Read, FileShare.Read))
                 {
-                    if (Summe(d) != s.Summe) throw new Meldung("The backed-up file was changed. It was not restored.", "Die gesicherte Datei wurde verändert. Sie wurde nicht zurückgeholt.");
-                    schalter(); Directory.CreateDirectory(Path.GetDirectoryName(s.Datei)); File.Copy(kopie, s.Datei, false);
+                    if (Hash(d) != s.Summe) throw new UserError("The backed-up file was changed. It was not restored.", "Die gesicherte Datei wurde verändert. Sie wurde nicht zurückgeholt.");
+                    switches(); Directory.CreateDirectory(Path.GetDirectoryName(s.Datei)); File.Copy(copy, s.Datei, false);
                 }
             }
-            Vergiss(id);
+            Forget(id);
         }
-        // Wirft eine Sicherung weg, wenn der Verlauf sie nicht mehr braucht.
-        public static void Vergiss(string id)
+        // Throws a backup away when the history no longer needs it.
+        public static void Forget(string id)
         {
-            Speicher.Loesche(id); var kopie = Path.Combine(Ablage, id);
-            try { if (File.Exists(kopie)) { File.SetAttributes(kopie, FileAttributes.Normal); File.Delete(kopie); } } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            BackupStore.Delete(id); var copy = Path.Combine(Storage, id);
+            try { if (File.Exists(copy)) { File.SetAttributes(copy, FileAttributes.Normal); File.Delete(copy); } } catch (IOException) { } catch (UnauthorizedAccessException) { }
         }
     }
 }

@@ -111,9 +111,9 @@ The program reads the icons of installed programs from your PC. It downloads the
 The lists are JSON files in `data/`. Every text appears twice, English first, then German.
 
 - **Program** (`programs.json`): `["WinGet ID", "Name", "English description", "German description"]`. It also needs an entry in `icons.json` with the program's website or the address of an image.
-- **Program directly from the manufacturer** (`direct.json`): the ID `direkt:name` in `programs.json` points to an entry with the address, allowed servers (`hosts`), and signing company (`firma`). `version` and `sha256` belong together. Leave both out if the address always delivers the latest version.
+- **Program directly from the manufacturer** (`direct.json`): the ID `direkt:name` in `programs.json` points to an entry with the address, allowed servers (`hosts`), and signing company (`company`). `version` and `sha256` belong together. Leave both out if the address always delivers the latest version.
 - **Windows app** (`windows-apps.json`): `["Package", "English name", "German name", "English description", "German description"]`
-- **Tweak or tool** (`tweaks.json`, `tools.json`): `"name": ["English", "German"]`, and the same for `text` and `knopf` (the button). A registry entry has the form `path|name|new value|Windows default|type`. An empty default means that the value normally doesn't exist, and type `s` stands for text.
+- **Tweak or tool** (`tweaks.json`, `tools.json`): `"name": ["English", "German"]`, and the same for `text` and `button`. A registry entry has the form `path|name|new value|Windows default|type`. An empty default means that the value normally doesn't exist, and type `s` stands for text.
 - **Group** (`groups.json`): the name shown for each group. The German name in the lists is only the key.
 - **Commands and web addresses:** use `«english|german»` for the parts that differ.
 

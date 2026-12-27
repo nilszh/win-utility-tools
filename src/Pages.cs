@@ -1,4 +1,4 @@
-// Die Seiten des Programms und die Daten dahinter.
+// The pages of the program and the data behind them.
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -16,1061 +16,1062 @@ using Microsoft.Win32;
 
 namespace WinUtilityTools
 {
-    public class SeitenInfo { public string Icon, Kenn; public Func<string> Name, Kurz; }
-    public class Auswahl { public string programm; public int version; public List<string> auswahl; }
+    public class PageInfo { public string Icon, Ident; public Func<string> Name, Short; }
+    // Format of exported selections. The keys stay German so that old files can still be read.
+    public class Selection { public string programm; public int version; public List<string> auswahl; }
 
-    public partial class Fenster
+    public partial class MainWindow
     {
-        // Die Seiten heißen im Programm immer wie hier, egal in welcher Sprache. Einige dieser Schlüssel sind auch gespeichert („Eingeklappt“). Angezeigt wird Seite(…).
-        static readonly Tuple<Func<string>, string[]>[] Gruppen =
+        // Inside the program the pages always have these names, whatever the language. Some of these keys are also stored ("Eingeklappt"), so they stay German. Page(…) is what gets shown.
+        static readonly Tuple<Func<string>, string[]>[] Groups =
         {
-            Tuple.Create<Func<string>, string[]>(() => Sprache.T("Programs", "Programme"), new[] { "Programme", "Deinstallieren", "Programm-Updates", "Windows-Apps", "Autostart" }),
-            Tuple.Create<Func<string>, string[]>(() => Sprache.T("Windows", "Windows"), new[] { "Tweaks", "Windows Update", "Werkzeuge", "Aufräumen", "Installationspaket", "Windows-ISO" }),
-            Tuple.Create<Func<string>, string[]>(() => Sprache.T("Your PC", "Dein PC"), new[] { "Hardware", "Verlauf", "Wiederherstellung" })
-        }; // Die Einstellungen öffnet das Zahnrad unten links, siehe Unten.cs.
-        string Seite(string schluessel) { return Info[schluessel].Name(); }
-        Dictionary<string, SeitenInfo> info;
-        Dictionary<string, SeitenInfo> Info
-        {
-            get
-            {
-                return info ?? (info = new Dictionary<string, SeitenInfo>
-                {
-                    { "Übersicht", new SeitenInfo { Name = () => Sprache.T("Overview", "Übersicht"), Icon = "M4 11 L12 4 20 11 V20 H4 Z" } },
-                    { "Programme", new SeitenInfo { Name = () => Sprache.T("Programs", "Programme"), Kenn = "p:", Icon = "M4 4h6v6H4z M14 4h6v6h-6z M4 14h6v6H4z M17 14v6 M14 17h6" } },
-                    { "Deinstallieren", new SeitenInfo { Name = () => Sprache.T("Uninstall", "Deinstallieren"), Kenn = "d:", Icon = "M4 4h6v6H4z M14 4h6v6h-6z M4 14h6v6H4z M14.5 14.5l5 5 M19.5 14.5l-5 5" } },
-                    { "Programm-Updates", new SeitenInfo { Name = () => Sprache.T("Program updates", "Programm-Updates"), Kenn = "v:", Icon = "M20 11 A8 8 0 1 0 18 17 M20 5v6h-6", Kurz = () => updates == null ? Sprache.T("Checking …", "Wird gesucht …") : updates.Count == 0 ? Sprache.T("Everything is up to date", "Alles aktuell") : Sprache.Anzahl(updates.Count, "update available", "updates available", "Update verfügbar", "Updates verfügbar") } },
-                    { "Windows-Apps", new SeitenInfo { Name = () => Sprache.T("Windows apps", "Windows-Apps"), Kenn = "a:", Icon = "M4 5h16v14H4z M4 9h16" } },
-                    { "Autostart", new SeitenInfo { Name = () => Sprache.T("Startup", "Autostart"), Kenn = "s:", Icon = "M12 3v9 M6.5 7 A8 8 0 1 0 17.5 7", Kurz = () => { if (!autostartDa) return Sprache.T("Reading …", "Wird gelesen …"); var n = autostart.Count(x => x.Defekt); return Sprache.Anzahl(autostart.Count(x => x.An && !x.Defekt), "program starts with Windows", "programs start with Windows", "Programm startet mit", "Programme starten mit") + (n == 0 ? "" : Sprache.T(", " + n + " broken", ", " + n + " defekt")); } } },
-                    { "Tweaks", new SeitenInfo { Name = () => Sprache.T("Tweaks", "Tweaks"), Kenn = "t:", Icon = "M4 8h9 M17 8h3 M4 16h3 M11 16h9 M15 6v4 M9 14v4" } },
-                    { "Windows Update", new SeitenInfo { Name = () => Sprache.T("Windows Update", "Windows Update"), Kenn = "u:", Icon = "M12 3 L19 6 V11 C19 16 16 19 12 21 8 19 5 16 5 11 V6 Z M9 12l2 2 4-4", Kurz = () => Sprache.T("Mode: ", "Modus: ") + UpdateModus().Name } },
-                    { "Werkzeuge", new SeitenInfo { Name = () => Sprache.T("Tools", "Werkzeuge"), Icon = "M20 7 A4.5 4.5 0 0 1 14 12 L8 20 4 16 12 10 A4.5 4.5 0 0 1 17 4 L14.5 6.5 17.5 9.5 Z" } },
-                    { "Aufräumen", new SeitenInfo { Name = () => Sprache.T("Cleanup", "Aufräumen"), Kenn = "c:", Icon = "M5 7h14 M10 4h4 M7 7l1 13h8l1-13 M10 11v5 M14 11v5", Kurz = () => muellFertig ? Groesse(muell.Sum(x => x.Groesse)) + Sprache.T(" can be deleted", " löschbar") : Sprache.T("Measuring …", "Wird gemessen …") } },
-                    { "Installationspaket", new SeitenInfo { Name = () => Sprache.T("Installation package", "Installationspaket"), Icon = "M4 8 L12 4 L20 8 V16 L12 20 L4 16 Z M4 8 L12 12 L20 8 M12 12 V20" } },
-                    { "Windows-ISO", new SeitenInfo { Name = () => Sprache.T("Windows ISO", "Windows-ISO"), Icon = "M12 3 A9 9 0 1 0 12.01 3 Z M12 10 A2 2 0 1 0 12.01 10 Z" } },
-                    { "Hardware", new SeitenInfo { Name = () => Sprache.T("Hardware", "Hardware"), Icon = "M7 7h10v10H7z M10 3v4 M14 3v4 M10 17v4 M14 17v4 M3 10h4 M3 14h4 M17 10h4 M17 14h4", Kurz = () => { if (geraete == null) return Sprache.T("Reading …", "Wird gelesen …"); var n = geraete.Count(g => g.Fehlt); return n == 0 ? Sprache.T("All devices have drivers", "Alle Geräte haben Treiber") : Sprache.Anzahl(n, "device without a driver", "devices without drivers", "Gerät ohne Treiber", "Geräte ohne Treiber"); } } },
-                    { "Verlauf", new SeitenInfo { Name = () => Sprache.T("History", "Verlauf"), Icon = "M12 4 A8 8 0 1 0 12.01 4 Z M12 8v4l3 2" } },
-                    { "Wiederherstellung", new SeitenInfo { Name = () => Sprache.T("Restore", "Wiederherstellung"), Icon = "M4 13 A8 8 0 1 0 6 7 M4 5v5h5 M12 9v4l3 2" } },
-                    { "Einstellungen", new SeitenInfo { Name = () => Sprache.T("Settings", "Einstellungen"), Icon = "M10.5 5.5 L10.6 3.1 L13.4 3.1 L13.5 5.5 L15.6 6.3 L17.3 4.7 L19.3 6.7 L17.7 8.4 L18.5 10.5 L20.9 10.6 L20.9 13.4 L18.5 13.5 L17.7 15.6 L19.3 17.3 L17.3 19.3 L15.6 17.7 L13.5 18.5 L13.4 20.9 L10.6 20.9 L10.5 18.5 L8.4 17.7 L6.7 19.3 L4.7 17.3 L6.3 15.6 L5.5 13.5 L3.1 13.4 L3.1 10.6 L5.5 10.5 L6.3 8.4 L4.7 6.7 L6.7 4.7 L8.4 6.3 Z M12 9 A3 3 0 1 0 12.01 9 Z" } }
-                });
-            }
-        }
-        Dictionary<string, Action> seiten;
-        Dictionary<string, Action> Seiten
+            Tuple.Create<Func<string>, string[]>(() => Localization.T("Programs", "Programme"), new[] { "Programme", "Deinstallieren", "Programm-Updates", "Windows-Apps", "Autostart" }),
+            Tuple.Create<Func<string>, string[]>(() => Localization.T("Windows", "Windows"), new[] { "Tweaks", "Windows Update", "Werkzeuge", "Aufräumen", "Installationspaket", "Windows-ISO" }),
+            Tuple.Create<Func<string>, string[]>(() => Localization.T("Your PC", "Dein PC"), new[] { "Hardware", "Verlauf", "Wiederherstellung" })
+        }; // The gear at the bottom left opens the settings, see BottomBar.cs.
+        string Page(string key) { return Info[key].Name(); }
+        Dictionary<string, PageInfo> info;
+        Dictionary<string, PageInfo> Info
         {
             get
             {
-                return seiten ?? (seiten = new Dictionary<string, Action>
+                return info ?? (info = new Dictionary<string, PageInfo>
                 {
-                    { "Übersicht", SeiteUebersicht }, { "Programme", SeiteProgramme }, { "Deinstallieren", SeiteDeinstallieren }, { "Programm-Updates", SeiteUpdates }, { "Windows-Apps", SeiteApps }, { "Autostart", SeiteAutostart },
-                    { "Tweaks", SeiteTweaks }, { "Windows Update", SeiteWindowsUpdate }, { "Werkzeuge", SeiteWerkzeuge }, { "Aufräumen", SeiteAufraeumen }, { "Installationspaket", SeitePaket }, { "Windows-ISO", SeiteIso },
-                    { "Hardware", SeiteHardware }, { "Verlauf", SeiteVerlauf }, { "Wiederherstellung", SeiteWiederherstellung }, { "Einstellungen", SeiteEinstellungen }
+                    { "Übersicht", new PageInfo { Name = () => Localization.T("Overview", "Übersicht"), Icon = "M4 11 L12 4 20 11 V20 H4 Z" } },
+                    { "Programme", new PageInfo { Name = () => Localization.T("Programs", "Programme"), Ident = "p:", Icon = "M4 4h6v6H4z M14 4h6v6h-6z M4 14h6v6H4z M17 14v6 M14 17h6" } },
+                    { "Deinstallieren", new PageInfo { Name = () => Localization.T("Uninstall", "Deinstallieren"), Ident = "d:", Icon = "M4 4h6v6H4z M14 4h6v6h-6z M4 14h6v6H4z M14.5 14.5l5 5 M19.5 14.5l-5 5" } },
+                    { "Programm-Updates", new PageInfo { Name = () => Localization.T("Program updates", "Programm-Updates"), Ident = "v:", Icon = "M20 11 A8 8 0 1 0 18 17 M20 5v6h-6", Short = () => updates == null ? Localization.T("Checking …", "Wird gesucht …") : updates.Count == 0 ? Localization.T("Everything is up to date", "Alles aktuell") : Localization.Total(updates.Count, "update available", "updates available", "Update verfügbar", "Updates verfügbar") } },
+                    { "Windows-Apps", new PageInfo { Name = () => Localization.T("Windows apps", "Windows-Apps"), Ident = "a:", Icon = "M4 5h16v14H4z M4 9h16" } },
+                    { "Autostart", new PageInfo { Name = () => Localization.T("Startup", "Autostart"), Ident = "s:", Icon = "M12 3v9 M6.5 7 A8 8 0 1 0 17.5 7", Short = () => { if (!startupReady) return Localization.T("Reading …", "Wird gelesen …"); var n = startup.Count(x => x.Broken); return Localization.Total(startup.Count(x => x.On && !x.Broken), "program starts with Windows", "programs start with Windows", "Programm startet mit", "Programme starten mit") + (n == 0 ? "" : Localization.T(", " + n + " broken", ", " + n + " defekt")); } } },
+                    { "Tweaks", new PageInfo { Name = () => Localization.T("Tweaks", "Tweaks"), Ident = "t:", Icon = "M4 8h9 M17 8h3 M4 16h3 M11 16h9 M15 6v4 M9 14v4" } },
+                    { "Windows Update", new PageInfo { Name = () => Localization.T("Windows Update", "Windows Update"), Ident = "u:", Icon = "M12 3 L19 6 V11 C19 16 16 19 12 21 8 19 5 16 5 11 V6 Z M9 12l2 2 4-4", Short = () => Localization.T("Mode: ", "Modus: ") + UpdateMode().Name } },
+                    { "Werkzeuge", new PageInfo { Name = () => Localization.T("Tools", "Werkzeuge"), Icon = "M20 7 A4.5 4.5 0 0 1 14 12 L8 20 4 16 12 10 A4.5 4.5 0 0 1 17 4 L14.5 6.5 17.5 9.5 Z" } },
+                    { "Aufräumen", new PageInfo { Name = () => Localization.T("Cleanup", "Aufräumen"), Ident = "c:", Icon = "M5 7h14 M10 4h4 M7 7l1 13h8l1-13 M10 11v5 M14 11v5", Short = () => junkReady ? Size(junk.Sum(x => x.Size)) + Localization.T(" can be deleted", " löschbar") : Localization.T("Measuring …", "Wird gemessen …") } },
+                    { "Installationspaket", new PageInfo { Name = () => Localization.T("Installation package", "Installationspaket"), Icon = "M4 8 L12 4 L20 8 V16 L12 20 L4 16 Z M4 8 L12 12 L20 8 M12 12 V20" } },
+                    { "Windows-ISO", new PageInfo { Name = () => Localization.T("Windows ISO", "Windows-ISO"), Icon = "M12 3 A9 9 0 1 0 12.01 3 Z M12 10 A2 2 0 1 0 12.01 10 Z" } },
+                    { "Hardware", new PageInfo { Name = () => Localization.T("Hardware", "Hardware"), Icon = "M7 7h10v10H7z M10 3v4 M14 3v4 M10 17v4 M14 17v4 M3 10h4 M3 14h4 M17 10h4 M17 14h4", Short = () => { if (devices == null) return Localization.T("Reading …", "Wird gelesen …"); var n = devices.Count(g => g.Missing); return n == 0 ? Localization.T("All devices have drivers", "Alle Geräte haben Treiber") : Localization.Total(n, "device without a driver", "devices without drivers", "Gerät ohne Treiber", "Geräte ohne Treiber"); } } },
+                    { "Verlauf", new PageInfo { Name = () => Localization.T("History", "Verlauf"), Icon = "M12 4 A8 8 0 1 0 12.01 4 Z M12 8v4l3 2" } },
+                    { "Wiederherstellung", new PageInfo { Name = () => Localization.T("Restore", "Wiederherstellung"), Icon = "M4 13 A8 8 0 1 0 6 7 M4 5v5h5 M12 9v4l3 2" } },
+                    { "Einstellungen", new PageInfo { Name = () => Localization.T("Settings", "Einstellungen"), Icon = "M10.5 5.5 L10.6 3.1 L13.4 3.1 L13.5 5.5 L15.6 6.3 L17.3 4.7 L19.3 6.7 L17.7 8.4 L18.5 10.5 L20.9 10.6 L20.9 13.4 L18.5 13.5 L17.7 15.6 L19.3 17.3 L17.3 19.3 L15.6 17.7 L13.5 18.5 L13.4 20.9 L10.6 20.9 L10.5 18.5 L8.4 17.7 L6.7 19.3 L4.7 17.3 L6.3 15.6 L5.5 13.5 L3.1 13.4 L3.1 10.6 L5.5 10.5 L6.3 8.4 L4.7 6.7 L6.7 4.7 L8.4 6.3 Z M12 9 A3 3 0 1 0 12.01 9 Z" } }
                 });
             }
         }
-        public IEnumerable<string> SeitenNamen { get { return Seiten.Keys; } }
-        public void Oeffne(string s) { Gehe(s); }
-        internal void AllesAuf() { zugeklappt.Clear(); Zeichne(); }
-        internal IEnumerable<string> OhneIcon() { return programme.Values.SelectMany(x => x).Where(p => !bilder.ContainsKey("p:" + p[0])).Select(p => p[1]).Concat(apps.Where(a => vorhandeneApps != null && vorhandeneApps.Contains(a[0]) && !bilder.ContainsKey("a:" + a[0])).Select(Eintrag.AppName)); }
-        internal void OhneLadefehler() { ladefehler.Clear(); }
-
-        // ---------- Daten ----------
-        Dictionary<string, string[][]> programme = Json.Lade<Dictionary<string, string[][]>>("programs.json");
-        Dictionary<string, Tweak[]> tweaks = Json.Lade<Dictionary<string, Tweak[]>>("tweaks.json");
-        Dictionary<string, Werkzeug[]> werkzeuge = Json.Lade<Dictionary<string, Werkzeug[]>>("tools.json");
-        string[][] apps = Json.Lade<string[][]>("windows-apps.json");
-        // Sortiert nach den Namen in der gewählten Sprache, also nach jedem Wechsel neu.
-        void Ordne()
+        Dictionary<string, Action> pages;
+        Dictionary<string, Action> Pages
         {
-            programme = AbisZ.Programme(programme); tweaks = AbisZ.Gruppen(tweaks, t => t.Name, "Windows Update"); werkzeuge = AbisZ.Gruppen(werkzeuge, w => w.Name);
-            apps = apps.OrderBy(Eintrag.AppName, AbisZ.Regel).ToArray();
+            get
+            {
+                return pages ?? (pages = new Dictionary<string, Action>
+                {
+                    { "Übersicht", PageOverview }, { "Programme", PageApps }, { "Deinstallieren", PageUninstall }, { "Programm-Updates", PageUpdates }, { "Windows-Apps", PageWindowsApps }, { "Autostart", PageStartup },
+                    { "Tweaks", PageTweaks }, { "Windows Update", PageWindowsUpdate }, { "Werkzeuge", PageTools }, { "Aufräumen", PageCleanup }, { "Installationspaket", PagePackage }, { "Windows-ISO", PageIso },
+                    { "Hardware", PageHardware }, { "Verlauf", PageHistory }, { "Wiederherstellung", PageRestore }, { "Einstellungen", PageSettings }
+                });
+            }
         }
-        readonly Dictionary<string, string[]> profile = Json.Lade<Dictionary<string, string[]>>("profiles.json");
-        readonly Dictionary<string, string> iconQuellen = Json.Lade<Dictionary<string, string>>("icons.json");
-        readonly HashSet<string> zugeklappt = new HashSet<string>((Merker.Lies(Einstellungen, "Eingeklappt") ?? "").Split(new[] { '|' }, StringSplitOptions.RemoveEmptyEntries));
-        readonly HashSet<string> offen = new HashSet<string>();
-        internal HashSet<string> installiert, vorhandeneApps;
-        internal List<Installiertes> aufDemPc;
-        internal Dictionary<string, Datum> appDaten = new Dictionary<string, Datum>(); // je App-Paket, siehe Entfernbar
-        internal bool neuesteZuerst = Merker.Lies(Einstellungen, "Reihenfolge") == "neueste";
-        internal List<ProgrammUpdate> updates; internal List<Ungeprueft> updatesOffen = new List<Ungeprueft>();
-        internal List<AutostartEintrag> autostart = new List<AutostartEintrag>(); bool autostartDa;
-        internal Func<List<AutostartEintrag>> holeAutostart = () => Autostart.Lies(); // Tests setzen Probe-Orte ein.
-        List<Muell> muell = Aufraeumen.Liste();
-        internal List<Geraet> geraete;
-        internal List<Punkt> punkte;
-        internal GitHub.Release neueVersion; Func<string> updateStand; bool updateGesucht, sucht; internal bool geprueft;
-        bool muellFertig;
-        internal readonly Dictionary<string, Exception> ladefehler = new Dictionary<string, Exception>();
-        readonly Dictionary<ImageSource, double> helligkeit = new Dictionary<ImageSource, double>();
-        readonly Dictionary<string, ImageSource> bilder = new Dictionary<string, ImageSource>();
-        int runde;
-        public bool Bereit { get { return ladezahl == 0; } }
-        int ladezahl;
+        public IEnumerable<string> PageNames { get { return Pages.Keys; } }
+        public void Open(string s) { Go(s); }
+        internal void ExpandAll() { collapsed.Clear(); Draw(); }
+        internal IEnumerable<string> WithoutIcon() { return programs.Values.SelectMany(x => x).Where(p => !images.ContainsKey("p:" + p[0])).Select(p => p[1]).Concat(apps.Where(a => presentApps != null && presentApps.Contains(a[0]) && !images.ContainsKey("a:" + a[0])).Select(AppEntry.AppName)); }
+        internal void WithoutLoadError() { loadError.Clear(); }
 
-        void LadeAlles(bool frisch = false)
+        // ---------- Data ----------
+        Dictionary<string, string[][]> programs = Json.Load<Dictionary<string, string[][]>>("programs.json");
+        Dictionary<string, Tweak[]> tweaks = Json.Load<Dictionary<string, Tweak[]>>("tweaks.json");
+        Dictionary<string, Tool[]> tools = Json.Load<Dictionary<string, Tool[]>>("tools.json");
+        string[][] apps = Json.Load<string[][]>("windows-apps.json");
+        // Sorted by the names in the chosen language, so anew after every switch.
+        void Arrange()
         {
-            runde++; ladefehler.Clear(); Symbole.Vergiss();
-            autostart = new List<AutostartEintrag>(); autostartDa = false;
-            muell = Aufraeumen.Liste(); muellFertig = false; installiert = null; aufDemPc = null; updates = null; punkte = null; vorhandeneApps = null;
-            Zeichne();
-            Lade("Programme", () => { var i = Winget.Installiert(); foreach (var p in AlleProgramme) if (Symbole.Installiert(p[1], !GitHub.Ist(p[0])) || Laufzeit.Da(p[0])) i.Add(p[0]); Erkennung.Korrigiere(i, Installierte.Alle()); return i; }, x => { installiert = x; Bereinige(); }, "Übersicht", "Deinstallieren");
-            Lade("Deinstallieren", () => { var l = Installierte.Liste(Installierte.Alle()); return Tuple.Create(l, l.ToDictionary(p => p.K, p => Symbole.Lade(p.Icon))); },
-                x => { aufDemPc = x.Item1; foreach (var b in x.Item2) if (b.Value != null) bilder[b.Key] = b.Value; Bereinige(); });
-            Lade("Programm-Updates", () => { var offen = new List<Ungeprueft>(); var l = GitHubUpdates.Alle(AlleProgramme, offen, frisch); return Tuple.Create(l, l.ToDictionary(u => u, u => Symbole.Lade(Symbole.PfadFuer(u.Name.TrimEnd('…', ' ')))), offen); },
-                x => { updates = x.Item1; updatesOffen = x.Item3; ImageSource b; foreach (var u in x.Item2) if (u.Value != null && !(bilder.TryGetValue("p:" + u.Key.Id, out b) && b != null)) bilder["p:" + u.Key.Id] = u.Value; }, "Übersicht", "Programme");
-            Lade("Windows-Apps", () => { var da = WindowsApps.Vorhanden(Admin()); return Tuple.Create(da, WindowsApps.Daten(AlleProgramme.Select(p => AppPaket(p, da)).Where(a => a != null))); }, x => { vorhandeneApps = x.Item1; appDaten = x.Item2; Bereinige(); }, "Programme", "Deinstallieren");
-            Lade("Aufräumen", () => { foreach (var m in muell) m.Groesse = m.Messe(); return true; }, x => muellFertig = true, "Übersicht");
-            Lade("Autostart", holeAutostart, x => { autostart = x; autostartDa = true; foreach (var a in x) if (a.Bild != null) bilder["s:" + a.Schluessel] = a.Bild; Bereinige(); }, "Übersicht", "Verlauf");
-            Lade("Wiederherstellung", Wiederherstellung.Liste, x => punkte = x);
-            if (!updateGesucht && SucheBeimStart) { updateGesucht = true; var y = SucheUpdate(false); }
-            if (geraete == null) Lade("Hardware", Hardware.Lies, x => geraete = x, "Übersicht");
-            Lade("Icons", () =>
+            programs = LetterGroups.Programs(programs); tweaks = LetterGroups.Groups(tweaks, t => t.Name, "Windows Update"); tools = LetterGroups.Groups(tools, w => w.Name);
+            apps = apps.OrderBy(AppEntry.AppName, LetterGroups.Rule).ToArray();
+        }
+        readonly Dictionary<string, string[]> profiles = Json.Load<Dictionary<string, string[]>>("profiles.json");
+        readonly Dictionary<string, string> iconSources = Json.Load<Dictionary<string, string>>("icons.json");
+        readonly HashSet<string> collapsed = new HashSet<string>((ValueStore.Read(Settings, "Eingeklappt") ?? "").Split(new[] { '|' }, StringSplitOptions.RemoveEmptyEntries));
+        readonly HashSet<string> isOpen = new HashSet<string>();
+        internal HashSet<string> installed, presentApps;
+        internal List<InstalledApp> onThisPc;
+        internal Dictionary<string, DateFormat> appData = new Dictionary<string, DateFormat>(); // per app package, see Removable
+        internal bool newestFirst = ValueStore.Read(Settings, "Reihenfolge") == "neueste";
+        internal List<AppUpdate> updates; internal List<UnverifiedException> updatesPending = new List<UnverifiedException>();
+        internal List<StartupEntry> startup = new List<StartupEntry>(); bool startupReady;
+        internal Func<List<StartupEntry>> fetchStartup = () => Startup.Read(); // Tests put in sample places.
+        List<Junk> junk = Cleanup.List();
+        internal List<Device> devices;
+        internal List<RestorePoint> points;
+        internal GitHub.Release newVersion; Func<string> updateState; bool updateSearched, searching; internal bool verified;
+        bool junkReady;
+        internal readonly Dictionary<string, Exception> loadError = new Dictionary<string, Exception>();
+        readonly Dictionary<ImageSource, double> brightness = new Dictionary<ImageSource, double>();
+        readonly Dictionary<string, ImageSource> images = new Dictionary<string, ImageSource>();
+        int round;
+        public bool Ready { get { return loadCount == 0; } }
+        int loadCount;
+
+        void LoadAll(bool latestList = false)
+        {
+            round++; loadError.Clear(); IconStore.Forget();
+            startup = new List<StartupEntry>(); startupReady = false;
+            junk = Cleanup.List(); junkReady = false; installed = null; onThisPc = null; updates = null; points = null; presentApps = null;
+            Draw();
+            Load("Programme", () => { var i = Winget.Installed(); foreach (var p in AllApps) if (IconStore.Installed(p[1], !GitHub.Is(p[0])) || Runtimes.Present(p[0])) i.Add(p[0]); Detection.Correct(i, InstalledApps.All()); return i; }, x => { installed = x; Clean(); }, "Übersicht", "Deinstallieren");
+            Load("Deinstallieren", () => { var l = InstalledApps.List(InstalledApps.All()); return Tuple.Create(l, l.ToDictionary(p => p.K, p => IconStore.Load(p.Icon))); },
+                x => { onThisPc = x.Item1; foreach (var b in x.Item2) if (b.Value != null) images[b.Key] = b.Value; Clean(); });
+            Load("Programm-Updates", () => { var isOpen = new List<UnverifiedException>(); var l = GitHubUpdates.All(AllApps, isOpen, latestList); return Tuple.Create(l, l.ToDictionary(u => u, u => IconStore.Load(IconStore.PathFor(u.Name.TrimEnd('…', ' ')))), isOpen); },
+                x => { updates = x.Item1; updatesPending = x.Item3; ImageSource b; foreach (var u in x.Item2) if (u.Value != null && !(images.TryGetValue("p:" + u.Key.Id, out b) && b != null)) images["p:" + u.Key.Id] = u.Value; }, "Übersicht", "Programme");
+            Load("Windows-Apps", () => { var present = WindowsApps.Existing(Admin()); return Tuple.Create(present, WindowsApps.Data(AllApps.Select(p => AppPackage(p, present)).Where(a => a != null))); }, x => { presentApps = x.Item1; appData = x.Item2; Clean(); }, "Programme", "Deinstallieren");
+            Load("Aufräumen", () => { foreach (var m in junk) m.Size = m.Measure(); return true; }, x => junkReady = true, "Übersicht");
+            Load("Autostart", fetchStartup, x => { startup = x; startupReady = true; foreach (var a in x) if (a.Picture != null) images["s:" + a.Key] = a.Picture; Clean(); }, "Übersicht", "Verlauf");
+            Load("Wiederherstellung", RestorePoints.List, x => points = x);
+            if (!updateSearched && SearchOnStart) { updateSearched = true; var y = SearchUpdate(false); }
+            if (devices == null) Load("Hardware", Hardware.Read, x => devices = x, "Übersicht");
+            Load("Icons", () =>
             {
                 var d = new Dictionary<string, ImageSource>();
-                foreach (var p in programme.Values.SelectMany(x => x)) d["p:" + p[0]] = Symbole.Lade(Symbole.PfadFuer(p[1]));
-                foreach (var a in apps) d["a:" + a[0]] = Symbole.App(a[0]);
+                foreach (var p in programs.Values.SelectMany(x => x)) d["p:" + p[0]] = IconStore.Load(IconStore.PathFor(p[1]));
+                foreach (var a in apps) d["a:" + a[0]] = IconStore.App(a[0]);
                 return d;
-            }, x => { foreach (var k in x) if (k.Value != null) bilder[k.Key] = k.Value; LadeNetzIcons(); }, "Programme", "Windows-Apps", "Installationspaket", "Windows-ISO");
+            }, x => { foreach (var k in x) if (k.Value != null) images[k.Key] = k.Value; LoadNetworkIcons(); }, "Programme", "Windows-Apps", "Installationspaket", "Windows-ISO");
         }
-        // Vorgemerktes, das sich inzwischen erledigt hat, fällt aus dem Auftrag.
-        void Bereinige()
+        // Queued items that have been settled in the meantime drop out of the job.
+        void Clean()
         {
-            var da = new HashSet<string>(AlleProgramme.Where(IstInstalliert).Select(p => "p:" + p[0]));
-            var weg = aufDemPc == null || vorhandeneApps == null ? null : new HashSet<string>(Entfernbar().Select(p => p.K));
-            if (auftrag.RemoveAll(p => da.Contains(p.K) || (weg != null && p.K.StartsWith("d:") && !weg.Contains(p.K)) || (autostartDa && p.Start != null && !autostart.Any(e => e.Schluessel == p.Start.Schluessel && e.Stempel == p.Start.Stempel && (p.Loescht || e.An == p.Start.An)))) > 0) { ZeichneNav(); ZeichneUnten(); }
+            var present = new HashSet<string>(AllApps.Where(IsInstalled).Select(p => "p:" + p[0]));
+            var gone = onThisPc == null || presentApps == null ? null : new HashSet<string>(Removable().Select(p => p.K));
+            if (job.RemoveAll(p => present.Contains(p.K) || (gone != null && p.K.StartsWith("d:") && !gone.Contains(p.K)) || (startupReady && p.Start != null && !startup.Any(e => e.Key == p.Start.Key && e.Stamp == p.Start.Stamp && (p.Deletes || e.On == p.Start.On)))) > 0) { DrawNav(); DrawBottom(); }
         }
-        // Was auf diesem PC kein Icon hat, bekommt eins aus dem Internet.
-        void LadeNetzIcons()
+        // What has no icon on this PC gets one from the internet.
+        void LoadNetworkIcons()
         {
-            var fehlt = iconQuellen.Where(x => !bilder.ContainsKey("p:" + x.Key)).ToList(); if (fehlt.Count == 0) return;
-            Lade("Icons (Internet)", () => Symbole.Netz(fehlt.Select(x => x.Value)), d => { ImageSource b; foreach (var x in fehlt) if (d.TryGetValue(x.Value, out b)) bilder["p:" + x.Key] = b; }, "Programme", "Programm-Updates", "Installationspaket", "Windows-ISO");
+            var missing = iconSources.Where(x => !images.ContainsKey("p:" + x.Key)).ToList(); if (missing.Count == 0) return;
+            Load("Icons (Internet)", () => IconStore.Network(missing.Select(x => x.Value)), d => { ImageSource b; foreach (var x in missing) if (d.TryGetValue(x.Value, out b)) images["p:" + x.Key] = b; }, "Programme", "Programm-Updates", "Installationspaket", "Windows-ISO");
         }
         internal static bool Admin() { using (var i = System.Security.Principal.WindowsIdentity.GetCurrent()) return new System.Security.Principal.WindowsPrincipal(i).IsInRole(System.Security.Principal.WindowsBuiltInRole.Administrator); }
 
-        string wartetAuf; // Diese Seite zeigte „Wird gelesen …“. Ist sie da, erfährt es auch das Vorleseprogramm.
-        async void Lade<T>(string name, Func<T> hole, Action<T> setze, params string[] auch)
+        string waitingFor; // This page showed "Reading …". Once it is there, the screen reader learns of it too.
+        async void Load<T>(string name, Func<T> fetch, Action<T> set, params string[] also)
         {
-            var r = runde; ladezahl++;
-            try { var x = await Task.Run(hole); if (r == runde) setze(x); }
-            catch (Exception x) { Protokoll.Schreib(Sprache.T("Loading ", "Laden ") + (Info.ContainsKey(name) ? Seite(name) : name) + ": " + x); if (r == runde) ladefehler[name] = x; }
-            finally { ladezahl--; }
-            // Während jemand tippt, nicht dazwischen neu zeichnen: nur die Ergebnisse erneuern.
-            if (r != runde || beschaeftigt || (seite != name && !auch.Contains(seite))) return;
-            if (ergebnisse != null && ergebnisse.IsLoaded) Erneuere(); else Zeichne();
-            if (wartetAuf == name) { wartetAuf = null; if (seite == name || seite == "Übersicht") Zugang.Ansage(this, Seite(seite) + ": " + (ladefehler.ContainsKey(name) ? Sprache.T("Loading failed", "Laden fehlgeschlagen") : Sprache.T("loaded", "geladen"))); }
+            var r = round; loadCount++;
+            try { var x = await Task.Run(fetch); if (r == round) set(x); }
+            catch (Exception x) { Log.Write(Localization.T("Loading ", "Laden ") + (Info.ContainsKey(name) ? Page(name) : name) + ": " + x); if (r == round) loadError[name] = x; }
+            finally { loadCount--; }
+            // While somebody is typing, do not redraw in between: only refresh the results.
+            if (r != round || busy || (page != name && !also.Contains(page))) return;
+            if (results != null && results.IsLoaded) Refresh(); else Draw();
+            if (waitingFor == name) { waitingFor = null; if (page == name || page == "Übersicht") Accessibility.Announcement(this, Page(page) + ": " + (loadError.ContainsKey(name) ? Localization.T("Loading failed", "Laden fehlgeschlagen") : Localization.T("loaded", "geladen"))); }
         }
 
-        internal IEnumerable<Tweak> AlleTweaks { get { return tweaks.Values.SelectMany(x => x); } }
-        IEnumerable<string[]> AlleProgramme { get { return programme.Values.SelectMany(x => x); } }
-        bool IstInstalliert(string[] p) { var a = Eintrag.Paket(p); return a != null ? vorhandeneApps != null && vorhandeneApps.Contains(a) : installiert != null && (installiert.Contains(p[0]) || (AppPakete.TryGetValue(p[0], out a) && vorhandeneApps != null && vorhandeneApps.Contains(a))); }
+        internal IEnumerable<Tweak> AllTweaks { get { return tweaks.Values.SelectMany(x => x); } }
+        IEnumerable<string[]> AllApps { get { return programs.Values.SelectMany(x => x); } }
+        bool IsInstalled(string[] p) { var a = AppEntry.Package(p); return a != null ? presentApps != null && presentApps.Contains(a) : installed != null && (installed.Contains(p[0]) || (AppPackages.TryGetValue(p[0], out a) && presentApps != null && presentApps.Contains(a))); }
 
-        // Programme aus den Uninstall-Schlüsseln, dazu die aus der eigenen Liste, die als Appx-Paket installiert sind (Xbox zum Beispiel).
-        // Das Paket steht fest in der Liste, heißt wie die Kennung oder steht hier. Der Anzeigename allein könnte ein fremdes Paket treffen.
-        // iTunes und EarTrumpet gibt es auch im Store, WinGet ordnet diese Fassungen nicht zu.
-        static readonly Dictionary<string, string> AppPakete = new Dictionary<string, string>
+        // Programs from the uninstall keys, plus those from our own list that are installed as an Appx package (Xbox, for example).
+        // The package is fixed in the list, is named like the identifier or is stated here. The display name alone could hit a foreign package.
+        // iTunes and EarTrumpet are in the Store too, WinGet does not match those versions.
+        static readonly Dictionary<string, string> AppPackages = new Dictionary<string, string>
         {
             { "Anthropic.Claude", "Claude" }, { "Microsoft.Teams", "MSTeams" }, { "SlackTechnologies.Slack", "com.tinyspeck.slackdesktop" }, { "Proton.ProtonPass", "ProtonPass" },
             { "M2Team.NanaZip", "40174MouriNaruto.NanaZip" }, { "File-New-Project.EarTrumpet", "40459File-New-Project.EarTrumpet" }, { "LocalSend.LocalSend", "11157TienDoNam.LocalSend" }, { "Apple.iTunes", "AppleInc.iTunes" }
         };
-        internal static string AppPaket(string[] p, ICollection<string> da)
+        internal static string AppPackage(string[] p, ICollection<string> present)
         {
-            var a = Eintrag.Paket(p); if (a == null && !AppPakete.TryGetValue(p[0], out a)) a = p[0];
-            return da.Contains(a) ? a : null;
+            var a = AppEntry.Package(p); if (a == null && !AppPackages.TryGetValue(p[0], out a)) a = p[0];
+            return present.Contains(a) ? a : null;
         }
-        List<Installiertes> Entfernbar()
+        List<InstalledApp> Removable()
         {
-            var l = new List<Installiertes>(aufDemPc);
-            if (vorhandeneApps != null) foreach (var p in AlleProgramme.Where(IstInstalliert))
+            var l = new List<InstalledApp>(onThisPc);
+            if (presentApps != null) foreach (var p in AllApps.Where(IsInstalled))
             {
-                var app = AppPaket(p, vorhandeneApps);
-                Datum d; if (app != null) l.Add(new Installiertes { Datum = appDaten.TryGetValue(app, out d) ? d : null, Name = p[1], App = app, Symbol = "p:" + p[0] });
+                var app = AppPackage(p, presentApps);
+                DateFormat d; if (app != null) l.Add(new InstalledApp { Date = appData.TryGetValue(app, out d) ? d : null, Name = p[1], App = app, IconImage = "p:" + p[0] });
             }
-            return Installierte.Sortiert(l, neuesteZuerst);
+            return InstalledApps.Sorted(l, newestFirst);
         }
 
-        // ---------- Posten ----------
-        // Jede Art von Änderung erklärt sich selbst: „Was“ in einfachen Worten, „Details“ mit dem Technischen. Hier steht nur, was WUT wirklich tut.
-        // Woher ein Programm kommt und wie es installiert wird. Gilt fürs Installieren und für Updates.
-        static string Herkunft(string id)
+        // ---------- Items ----------
+        // Every kind of change explains itself: "What" in simple words, "Details" with the technical part. Only what WUT really does is stated here.
+        // Where a program comes from and how it is installed. Applies to installing and to updates.
+        static string Origin(string id)
         {
-            if (Direkt.Ist(id)) return Direkt.Details(id);
-            if (GitHub.Ist(id)) return Sprache.T("WUT downloads the latest installer from the program's GitHub project and checks it against the checksum from GitHub. The installer opens its own window.", "WUT lädt den neuesten Installer aus dem GitHub-Projekt des Programms und vergleicht ihn mit der Prüfsumme von GitHub. Der Installer öffnet ein eigenes Fenster.");
-            return (Winget.Quelle(id) == "msstore" ? Sprache.T("WUT gets the latest version from the Microsoft Store, using WinGet from Microsoft.", "WUT holt die neueste Version mit WinGet von Microsoft aus dem Microsoft Store.") : Sprache.T("WUT gets the latest version with WinGet, Microsoft's package manager.", "WUT holt die neueste Version mit WinGet, der Paketverwaltung von Microsoft."))
-                + Sprache.T(" It is installed in the background. Some programs still open their own window.", " Installiert wird im Hintergrund. Manche Programme öffnen trotzdem ein eigenes Fenster.");
+            if (DirectDownload.Is(id)) return DirectDownload.Details(id);
+            if (GitHub.Is(id)) return Localization.T("WUT downloads the latest installer from the program's GitHub project and checks it against the checksum from GitHub. The installer opens its own window.", "WUT lädt den neuesten Installer aus dem GitHub-Projekt des Programms und vergleicht ihn mit der Prüfsumme von GitHub. Der Installer öffnet ein eigenes Fenster.");
+            return (Winget.Source(id) == "msstore" ? Localization.T("WUT gets the latest version from the Microsoft Store, using WinGet from Microsoft.", "WUT holt die neueste Version mit WinGet von Microsoft aus dem Microsoft Store.") : Localization.T("WUT gets the latest version with WinGet, Microsoft's package manager.", "WUT holt die neueste Version mit WinGet, der Paketverwaltung von Microsoft."))
+                + Localization.T(" It is installed in the background. Some programs still open their own window.", " Installiert wird im Hintergrund. Manche Programme öffnen trotzdem ein eigenes Fenster.");
         }
-        static string Kennung(string id)
+        static string Identifier(string id)
         {
-            if (Direkt.Ist(id)) return Sprache.T("Download: ", "Download: ") + Direkt.Quellen[id].url + Sprache.T("\nSigned by: ", "\nSigniert von: ") + Direkt.Quellen[id].firma;
-            if (!GitHub.Ist(id)) return Sprache.T("Package ID: ", "Paketkennung: ") + id + Sprache.T("\nSource: ", "\nQuelle: ") + (Winget.Quelle(id) == "msstore" ? "Microsoft Store (msstore)" : "WinGet (winget)");
-            var g = GitHub.Gemerkt(id); return Sprache.T("Installer from ", "Installer von ") + "github.com/" + GitHub.Projekt(id) + (g == null ? "" : Sprache.T("\nLast known version: ", "\nZuletzt bekannte Version: ") + g.tag_name.TrimStart('v', 'V'));
+            if (DirectDownload.Is(id)) return Localization.T("Download: ", "Download: ") + DirectDownload.Sources[id].url + Localization.T("\nSigned by: ", "\nSigniert von: ") + DirectDownload.Sources[id].company;
+            if (!GitHub.Is(id)) return Localization.T("Package ID: ", "Paketkennung: ") + id + Localization.T("\nSource: ", "\nQuelle: ") + (Winget.Source(id) == "msstore" ? "Microsoft Store (msstore)" : "WinGet (winget)");
+            var g = GitHub.Remembered(id); return Localization.T("Installer from ", "Installer von ") + "github.com/" + GitHub.Project(id) + (g == null ? "" : Localization.T("\nLast known version: ", "\nZuletzt bekannte Version: ") + g.tag_name.TrimStart('v', 'V'));
         }
-        internal static Posten PostenEntfernen(Installiertes p)
+        internal static QueueItem ItemRemove(InstalledApp p)
         {
-            Posten q = null;
-            return q = new Posten { K = p.K, Name = () => p.Name, Art = () => Sprache.T("Uninstall program", "Programm deinstallieren"), VerlaufArt = () => Sprache.T("Program uninstalled", "Programm deinstalliert"),
-                Tun = z =>
+            QueueItem q = null;
+            return q = new QueueItem { K = p.K, Name = () => p.Name, Kind = () => Localization.T("Uninstall program", "Programm deinstallieren"), HistoryKind = () => Localization.T("Program uninstalled", "Programm deinstalliert"),
+                Action = z =>
                 {
-                    // Geht das Merken schief, entfällt nur die Suche nach Resten.
-                    if (p.App == null) try { q.Spur = Reste.Merke(p, Installierte.Alle()); } catch (Exception x) { Protokoll.Schreib(p.Name + ": " + x); }
-                    Installierte.Entferne(p, z);
+                    // If remembering goes wrong, only the search for leftovers is dropped.
+                    if (p.App == null) try { q.Trace = Leftovers.Remember(p, InstalledApps.All()); } catch (Exception x) { Log.Write(p.Name + ": " + x); }
+                    InstalledApps.Remove(p, z);
                 },
-                Was = () => p.App != null ? Sprache.T("The app is removed for all users. To get it back, you have to install it again.", "Die App wird für alle Benutzer entfernt. Zurück bekommst du sie nur, wenn du sie neu installierst.")
-                    : Sprache.T("WUT starts the program's own uninstaller through WinGet. Some programs open their own window for this. To get the program back, you have to install it again.", "WUT startet über WinGet das eigene Deinstallationsprogramm. Manche Programme öffnen dafür ein eigenes Fenster. Zurück bekommst du das Programm nur, wenn du es neu installierst."),
-                Details = () => ((p.App != null ? Sprache.T("App package ", "App-Paket ") + p.App + "\n" : "") + (string.IsNullOrEmpty(p.Version) ? "" : "Version " + p.Version + "\n") + (string.IsNullOrEmpty(p.Hersteller) ? "" : Sprache.T("Publisher: ", "Hersteller: ") + p.Hersteller + "\n") + (p.Datum == null ? "" : p.Datum.Text + "\n") + string.Join("\n", p.Arp)).TrimEnd('\n') };
+                What = () => p.App != null ? Localization.T("The app is removed for all users. To get it back, you have to install it again.", "Die App wird für alle Benutzer entfernt. Zurück bekommst du sie nur, wenn du sie neu installierst.")
+                    : Localization.T("WUT starts the program's own uninstaller through WinGet. Some programs open their own window for this. To get the program back, you have to install it again.", "WUT startet über WinGet das eigene Deinstallationsprogramm. Manche Programme öffnen dafür ein eigenes Fenster. Zurück bekommst du das Programm nur, wenn du es neu installierst."),
+                Details = () => ((p.App != null ? Localization.T("App package ", "App-Paket ") + p.App + "\n" : "") + (string.IsNullOrEmpty(p.Version) ? "" : "Version " + p.Version + "\n") + (string.IsNullOrEmpty(p.Vendor) ? "" : Localization.T("Publisher: ", "Hersteller: ") + p.Vendor + "\n") + (p.Date == null ? "" : p.Date.Text + "\n") + string.Join("\n", p.Arp)).TrimEnd('\n') };
         }
-        internal static Posten PostenProgramm(string[] p)
+        internal static QueueItem ItemApp(string[] p)
         {
             var id = p[0];
-            return new Posten { K = "p:" + id, Name = () => p[1], Ausfuhr = true, Art = () => Sprache.T("Install program", "Programm installieren"), VerlaufArt = () => Sprache.T("Program installed", "Programm installiert"), Tun = z => { if (GitHub.Ist(id)) GitHub.Installiere(id, z); else if (Direkt.Ist(id)) Direkt.Installiere(id, z); else Winget.Installiere(id, z); },
-                Was = () => Eintrag.Text(p) + ". " + Herkunft(id), Details = () => Kennung(id), Seite = Direkt.Ist(id) ? () => Direkt.Seite(id) : (Func<string>)null };
+            return new QueueItem { K = "p:" + id, Name = () => p[1], Export = true, Kind = () => Localization.T("Install program", "Programm installieren"), HistoryKind = () => Localization.T("Program installed", "Programm installiert"), Action = z => { if (GitHub.Is(id)) GitHub.Install(id, z); else if (DirectDownload.Is(id)) DirectDownload.Install(id, z); else Winget.Install(id, z); },
+                What = () => AppEntry.Text(p) + ". " + Origin(id), Details = () => Identifier(id), Page = DirectDownload.Is(id) ? () => DirectDownload.Page(id) : (Func<string>)null };
         }
-        // Manche Programme brauchen ein zweites. Das kommt zuerst in den Auftrag.
-        void MerkeProgramm(string[] p)
+        // Some programs need a second one. It goes into the job first.
+        void QueueApp(string[] p)
         {
-            var id = Eintrag.Zusatz(p); var dazu = id != null && !IstInstalliert(p) ? AlleProgramme.First(x => x[0] == id) : null;
-            if (dazu != null && !IstInstalliert(dazu)) Merke(PostenProgramm(dazu));
-            Merke(PostenProgramm(p));
+            var id = AppEntry.Extra(p); var add = id != null && !IsInstalled(p) ? AllApps.First(x => x[0] == id) : null;
+            if (add != null && !IsInstalled(add)) Remember(ItemApp(add));
+            Remember(ItemApp(p));
         }
-        internal static Posten PostenTweak(Tweak t)
+        internal static QueueItem ItemTweak(Tweak t)
         {
-            var an = TweakKern.Aktiv(t);
-            return new Posten { K = "t:" + t.id, Name = () => t.Name, Ausfuhr = !an, Art = () => an ? Sprache.T("Undo tweak", "Tweak rückgängig machen") : Sprache.T("Turn on tweak", "Tweak einschalten"), VerlaufArt = () => an ? Sprache.T("Tweak undone", "Tweak rückgängig gemacht") : Sprache.T("Tweak turned on", "Tweak eingeschaltet"), VerlaufSchluessel = "t:" + t.id, Neustart = t.neustart, Risiko = an ? 0 : t.risiko,
-                Was = () => !an ? t.Text + Sprache.T(" You can undo this from the history.", " Über den Verlauf machst du das rückgängig.") : t.reg == null && t.dienste == null ? Sprache.T("Windows is set back with the command below.", "Windows wird mit dem Befehl unten zurückgestellt.") : Speicher.Hole(t.id) != null ? Sprache.T("Your previous values are restored from the backup.", "Deine bisherigen Werte werden aus der Sicherung wiederhergestellt.") : Sprache.T("The Windows defaults are set, because there is no backup of your previous values.", "Es werden die Standardwerte von Windows gesetzt, weil es keine Sicherung deiner bisherigen Werte gibt."),
-                Details = () => TweakKern.Vorschau(t, !an), Tun = z => { if (an) TweakKern.Ausschalten(t); else TweakKern.Einschalten(t); } };
+            var on = TweakCore.Active(t);
+            return new QueueItem { K = "t:" + t.id, Name = () => t.Name, Export = !on, Kind = () => on ? Localization.T("Undo tweak", "Tweak rückgängig machen") : Localization.T("Turn on tweak", "Tweak einschalten"), HistoryKind = () => on ? Localization.T("Tweak undone", "Tweak rückgängig gemacht") : Localization.T("Tweak turned on", "Tweak eingeschaltet"), HistoryKey = "t:" + t.id, Restart = t.restart, Risk = on ? 0 : t.risk,
+                What = () => !on ? t.Text + Localization.T(" You can undo this from the history.", " Über den Verlauf machst du das rückgängig.") : t.reg == null && t.services == null ? Localization.T("Windows is set back with the command below.", "Windows wird mit dem Befehl unten zurückgestellt.") : BackupStore.Fetch(t.id) != null ? Localization.T("Your previous values are restored from the backup.", "Deine bisherigen Werte werden aus der Sicherung wiederhergestellt.") : Localization.T("The Windows defaults are set, because there is no backup of your previous values.", "Es werden die Standardwerte von Windows gesetzt, weil es keine Sicherung deiner bisherigen Werte gibt."),
+                Details = () => TweakCore.Preview(t, !on), Action = z => { if (on) TweakCore.Disable(t); else TweakCore.Enable(t); } };
         }
-        internal static Posten PostenApp(string[] a) { return new Posten { K = "a:" + a[0], Name = () => Eintrag.AppName(a), Ausfuhr = true, Art = () => Sprache.T("Remove Windows app for all users", "Windows-App für alle Benutzer entfernen"), VerlaufArt = () => Sprache.T("Windows app removed", "Windows-App entfernt"),
-            Was = () => Eintrag.AppText(a) + ". " + Sprache.T("The app is removed for all users and no longer set up for new ones. You can get it back from the Microsoft Store.", "Die App wird für alle Benutzer entfernt und für neue nicht mehr eingerichtet. Über den Microsoft Store bekommst du sie zurück."), Details = () => Sprache.T("App package ", "App-Paket ") + a[0], Tun = z => WindowsApps.Entferne(a[0]) }; }
-        internal static Posten PostenAutostart(AutostartEintrag e)
+        internal static QueueItem ItemWindowsApp(string[] a) { return new QueueItem { K = "a:" + a[0], Name = () => AppEntry.AppName(a), Export = true, Kind = () => Localization.T("Remove Windows app for all users", "Windows-App für alle Benutzer entfernen"), HistoryKind = () => Localization.T("Windows app removed", "Windows-App entfernt"),
+            What = () => AppEntry.AppText(a) + ". " + Localization.T("The app is removed for all users and no longer set up for new ones. You can get it back from the Microsoft Store.", "Die App wird für alle Benutzer entfernt und für neue nicht mehr eingerichtet. Über den Microsoft Store bekommst du sie zurück."), Details = () => Localization.T("App package ", "App-Paket ") + a[0], Action = z => WindowsApps.Remove(a[0]) }; }
+        internal static QueueItem ItemStartup(StartupEntry e)
         {
-            var an = !e.An;
-            return new Posten { K = "s:" + e.Schluessel, Name = () => e.Anzeige, Art = () => an ? Sprache.T("Turn on startup", "Autostart einschalten") : Sprache.T("Turn off startup", "Autostart ausschalten"), VerlaufArt = () => an ? Sprache.T("Startup turned on", "Autostart eingeschaltet") : Sprache.T("Startup turned off", "Autostart ausgeschaltet"), VerlaufSchluessel = "s:" + e.Schluessel, Start = e,
-                Was = () => an ? Sprache.T("The entry starts together with Windows again. You can turn it off at any time.", "Der Eintrag startet wieder zusammen mit Windows. Du kannst ihn jederzeit ausschalten.") : Sprache.T("The entry no longer starts together with Windows. The program stays installed and opens normally. You can turn it back on at any time.", "Der Eintrag startet nicht mehr zusammen mit Windows. Das Programm bleibt installiert und lässt sich normal öffnen. Du kannst ihn jederzeit wieder einschalten."),
-                Details = () => e.Quelle() + ": " + StartBefehl(e.Befehl) + "\n" + (an ? Sprache.T("Off → On", "Aus → An") : Sprache.T("On → Off", "An → Aus")), Tun = z => Autostart.Setze(e, an) };
+            var on = !e.On;
+            return new QueueItem { K = "s:" + e.Key, Name = () => e.Display, Kind = () => on ? Localization.T("Turn on startup", "Autostart einschalten") : Localization.T("Turn off startup", "Autostart ausschalten"), HistoryKind = () => on ? Localization.T("Startup turned on", "Autostart eingeschaltet") : Localization.T("Startup turned off", "Autostart ausgeschaltet"), HistoryKey = "s:" + e.Key, Start = e,
+                What = () => on ? Localization.T("The entry starts together with Windows again. You can turn it off at any time.", "Der Eintrag startet wieder zusammen mit Windows. Du kannst ihn jederzeit ausschalten.") : Localization.T("The entry no longer starts together with Windows. The program stays installed and opens normally. You can turn it back on at any time.", "Der Eintrag startet nicht mehr zusammen mit Windows. Das Programm bleibt installiert und lässt sich normal öffnen. Du kannst ihn jederzeit wieder einschalten."),
+                Details = () => e.Source() + ": " + StartCommand(e.Command) + "\n" + (on ? Localization.T("Off → On", "Aus → An") : Localization.T("On → Off", "An → Aus")), Action = z => Startup.Set(e, on) };
         }
-        // Dieselbe Kennung wie beim Schalten: Beides zugleich geht nicht.
-        internal static Posten PostenLoeschen(AutostartEintrag e)
+        // The same identifier as for switching: both at once is not possible.
+        internal static QueueItem ItemDelete(StartupEntry e)
         {
             var id = "start-" + Guid.NewGuid().ToString("N"); 
-            return new Posten { K = "s:" + e.Schluessel, Loescht = true, Start = e, Name = () => e.Anzeige, Art = () => Sprache.T("Delete startup entry", "Autostart-Eintrag löschen"), VerlaufArt = () => Sprache.T("Startup entry deleted", "Autostart-Eintrag gelöscht"), VerlaufSchluessel = "l:" + id,
-                Was = () => (e.Defekt ? Sprache.T("Only the broken startup entry is deleted. You can bring it back from the history.", "Nur der defekte Autostart-Eintrag wird gelöscht. Über den Verlauf bekommst du ihn zurück.") : Sprache.T("Only the startup entry is deleted, not the program. Turning it off is often enough. You can bring it back from the history.", "Nur der Autostart-Eintrag wird gelöscht, nicht das Programm. Ausschalten reicht oft. Über den Verlauf bekommst du ihn zurück.")),
-                Details = () => (e.Grund == null ? "" : e.Grund() + "\n") + e.Quelle() + ": " + StartBefehl(e.Befehl), Tun = z => Autostart.Loesche(e, id) };
+            return new QueueItem { K = "s:" + e.Key, Deletes = true, Start = e, Name = () => e.Display, Kind = () => Localization.T("Delete startup entry", "Autostart-Eintrag löschen"), HistoryKind = () => Localization.T("Startup entry deleted", "Autostart-Eintrag gelöscht"), HistoryKey = "l:" + id,
+                What = () => (e.Broken ? Localization.T("Only the broken startup entry is deleted. You can bring it back from the history.", "Nur der defekte Autostart-Eintrag wird gelöscht. Über den Verlauf bekommst du ihn zurück.") : Localization.T("Only the startup entry is deleted, not the program. Turning it off is often enough. You can bring it back from the history.", "Nur der Autostart-Eintrag wird gelöscht, nicht das Programm. Ausschalten reicht oft. Über den Verlauf bekommst du ihn zurück.")),
+                Details = () => (e.Reason == null ? "" : e.Reason() + "\n") + e.Source() + ": " + StartCommand(e.Command), Action = z => Startup.Delete(e, id) };
         }
-        internal static Posten PostenZurueck(string id, AutostartSicherung s)
+        internal static QueueItem ItemUndo(string id, StartupBackup s)
         {
-            return new Posten { K = "r:" + id, Name = () => new AutostartEintrag { Name = s.Name }.Anzeige, Art = () => Sprache.T("Restore startup entry", "Autostart-Eintrag wiederherstellen"), VerlaufArt = () => Sprache.T("Startup entry restored", "Autostart-Eintrag wiederhergestellt"),
-                Was = () => Sprache.T("The deleted entry comes back exactly as it was, turned on or off as before.", "Der gelöschte Eintrag kommt genau so zurück, wie er war, ein- oder ausgeschaltet wie vorher."), Details = () => (s.Pfad == null ? "" : s.Pfad + "\n") + StartBefehl(s.Befehl), Tun = z => Autostart.Hole(id) };
+            return new QueueItem { K = "r:" + id, Name = () => new StartupEntry { Name = s.Name }.Display, Kind = () => Localization.T("Restore startup entry", "Autostart-Eintrag wiederherstellen"), HistoryKind = () => Localization.T("Startup entry restored", "Autostart-Eintrag wiederhergestellt"),
+                What = () => Localization.T("The deleted entry comes back exactly as it was, turned on or off as before.", "Der gelöschte Eintrag kommt genau so zurück, wie er war, ein- oder ausgeschaltet wie vorher."), Details = () => (s.Pfad == null ? "" : s.Pfad + "\n") + StartCommand(s.Befehl), Action = z => Startup.Fetch(id) };
         }
-        static string StartBefehl(string s) { return string.IsNullOrWhiteSpace(s) ? Sprache.T("(empty)", "(leer)") : s; }
-        internal static Posten PostenUpdate(ProgrammUpdate u) { return new Posten { K = "v:" + u.Id, Name = () => u.Name, Art = () => Sprache.T("Update from " + u.Alt + " to " + u.Neu, "Von " + u.Alt + " auf " + u.Neu + " aktualisieren"), VerlaufArt = () => Sprache.T("Updated from " + u.Alt + " to " + u.Neu, "Aktualisiert von " + u.Alt + " auf " + u.Neu), Tun = z => { if (GitHub.Ist(u.Id)) GitHub.Installiere(u.Id, z); else Winget.Aktualisiere(u, z); },
-            Was = () => Sprache.T("Version " + u.Alt + " is replaced with " + u.Neu + ". ", "Version " + u.Alt + " wird durch " + u.Neu + " ersetzt. ") + Herkunft(u.Id), Details = () => Kennung(u.Id) }; }
-        internal static Posten PostenMuell(Muell m) { return new Posten { K = "c:" + m.Id, Name = m.Name, Art = () => Sprache.T("Delete, ", "Löschen, ") + Groesse(m.Groesse), VerlaufArt = () => Sprache.T("Deleted, about ", "Gelöscht, etwa ") + Groesse(m.Groesse), Risiko = m.Risiko, Tun = z => m.Loesche(),
-            Was = () => m.Text() + ". " + Sprache.T("This frees about " + Groesse(m.Groesse) + ". Deleted files can't be brought back.", "Das gibt etwa " + Groesse(m.Groesse) + " frei. Gelöschte Dateien lassen sich nicht zurückholen."), Details = m.Ort }; }
-        // Ein Modus für Windows Update. Was vorher galt, wird zuerst zurückgenommen.
-        internal static Posten PostenModus(Tweak x, Tweak[] alle)
+        static string StartCommand(string s) { return string.IsNullOrWhiteSpace(s) ? Localization.T("(empty)", "(leer)") : s; }
+        internal static QueueItem ItemUpdate(AppUpdate u) { return new QueueItem { K = "v:" + u.Id, Name = () => u.Name, Kind = () => Localization.T("Update from " + u.Old + " to " + u.New, "Von " + u.Old + " auf " + u.New + " aktualisieren"), HistoryKind = () => Localization.T("Updated from " + u.Old + " to " + u.New, "Aktualisiert von " + u.Old + " auf " + u.New), Action = z => { if (GitHub.Is(u.Id)) GitHub.Install(u.Id, z); else Winget.Update(u, z); },
+            What = () => Localization.T("Version " + u.Old + " is replaced with " + u.New + ". ", "Version " + u.Old + " wird durch " + u.New + " ersetzt. ") + Origin(u.Id), Details = () => Identifier(u.Id) }; }
+        internal static QueueItem ItemJunk(Junk m) { return new QueueItem { K = "c:" + m.Id, Name = m.Name, Kind = () => Localization.T("Delete, ", "Löschen, ") + Size(m.Size), HistoryKind = () => Localization.T("Deleted, about ", "Gelöscht, etwa ") + Size(m.Size), Risk = m.Risk, Action = z => m.Delete(),
+            What = () => m.Text() + ". " + Localization.T("This frees about " + Size(m.Size) + ". Deleted files can't be brought back.", "Das gibt etwa " + Size(m.Size) + " frei. Gelöschte Dateien lassen sich nicht zurückholen."), Details = m.Location }; }
+        // A mode for Windows Update. What applied before is taken back first.
+        internal static QueueItem ItemMode(Tweak x, Tweak[] all)
         {
-            return new Posten
+            return new QueueItem
             {
-                K = "u:" + x.id, Name = () => x.Name, Art = () => Sprache.T("Change Windows Update", "Windows Update umstellen"), VerlaufArt = () => Sprache.T("Windows Update changed", "Windows Update umgestellt"), Risiko = x.risiko,
-                Was = () => x.Text + Sprache.T(" You can switch back at any time on the “Windows Update” page.", " Auf der Seite „Windows Update“ kannst du jederzeit wieder wechseln."),
-                Details = () => string.Join("\n", alle.Where(u => u.id != x.id && TweakKern.Aktiv(u)).Select(u => TweakKern.Vorschau(u, false)).Concat(x.reg == null ? new string[0] : new[] { TweakKern.Vorschau(x, true) })),
-                Tun = z => { foreach (var u in alle.Where(u => u.id != x.id && (TweakKern.Aktiv(u) || Speicher.Hole(u.id) != null))) TweakKern.Ausschalten(u); if (x.reg != null) TweakKern.Einschalten(x); }
+                K = "u:" + x.id, Name = () => x.Name, Kind = () => Localization.T("Change Windows Update", "Windows Update umstellen"), HistoryKind = () => Localization.T("Windows Update changed", "Windows Update umgestellt"), Risk = x.risk,
+                What = () => x.Text + Localization.T(" You can switch back at any time on the “Windows Update” page.", " Auf der Seite „Windows Update“ kannst du jederzeit wieder wechseln."),
+                Details = () => string.Join("\n", all.Where(u => u.id != x.id && TweakCore.Active(u)).Select(u => TweakCore.Preview(u, false)).Concat(x.reg == null ? new string[0] : new[] { TweakCore.Preview(x, true) })),
+                Action = z => { foreach (var u in all.Where(u => u.id != x.id && (TweakCore.Active(u) || BackupStore.Fetch(u.id) != null))) TweakCore.Disable(u); if (x.reg != null) TweakCore.Enable(x); }
             };
         }
-        internal static Posten PostenWerkzeug(Werkzeug w) { return new Posten { K = "w:" + w.id, Name = () => w.Name, Art = () => w.Knopf,
-            Was = () => (w.id.StartsWith("dns-") ? Sprache.T("Changes the DNS server of all connected network adapters. ", "Stellt den DNS-Server aller verbundenen Netzwerkadapter um. ") : "") + w.Text.TrimEnd('.') + ".", Risiko = w.risiko, Details = () => w.id == "winget" ? WingetReparatur.Details(w.befehl) : Sprache.Setze(w.befehl), Neustart = w.neustart ? "pc" : null, VerlaufArt = () => Sprache.T("Tool run", "Werkzeug ausgeführt"), Tun = z => Ausfuehrer.PowerShell(Sprache.Setze(w.befehl), z) }; }
+        internal static QueueItem ItemTool(Tool w) { return new QueueItem { K = "w:" + w.id, Name = () => w.Name, Kind = () => w.Button,
+            What = () => (w.id.StartsWith("dns-") ? Localization.T("Changes the DNS server of all connected network adapters. ", "Stellt den DNS-Server aller verbundenen Netzwerkadapter um. ") : "") + w.Text.TrimEnd('.') + ".", Risk = w.risk, Details = () => w.id == "winget" ? WingetRepair.Details(w.command) : Localization.Set(w.command), Restart = w.restart ? "pc" : null, HistoryKind = () => Localization.T("Tool run", "Werkzeug ausgeführt"), Action = z => Runner.PowerShell(Localization.Set(w.command), z) }; }
 
-        // ---------- Zeilen ----------
-        internal static string Groesse(long b) { return b >= 1073741824 ? (b / 1073741824.0).ToString("0.0", Sprache.Kultur) + " GB" : Math.Round(b / 1048576.0) + " MB"; }
+        // ---------- Rows ----------
+        internal static string Size(long b) { return b >= 1073741824 ? (b / 1073741824.0).ToString("0.0", Localization.Culture) + " GB" : Math.Round(b / 1048576.0) + " MB"; }
 
-        void Kopf(string t, string u)
+        void Header(string t, string u)
         {
             var h = Text(t, "Text", true); h.FontSize = 25; h.Margin = new Thickness(0, 0, 0, 3); AutomationProperties.SetHeadingLevel(h, AutomationHeadingLevel.Level1);
-            inhalt.Children.Add(h);
+            content.Children.Add(h);
             if (u == null) return;
-            var x = Text(u, "Leise"); x.MaxWidth = 720; x.HorizontalAlignment = HorizontalAlignment.Left; x.Margin = new Thickness(0, 0, 0, 14); inhalt.Children.Add(x);
+            var x = Text(u, "Muted"); x.MaxWidth = 720; x.HorizontalAlignment = HorizontalAlignment.Left; x.Margin = new Thickness(0, 0, 0, 14); content.Children.Add(x);
         }
 
-        // Steht über Seiten, auf denen ein Haken für Entfernen steht.
-        void HinweisWeg(string s)
+        // Stands above pages on which a check mark means remove.
+        void HintGone(string s)
         {
-            var i = new StackPanel(); i.Children.Add(Text(Sprache.T("This page uninstalls, it doesn't install.", "Hier wird deinstalliert, nicht installiert."), "Rot", true)); i.Children.Add(Text(s, "Text", false, "FsKlein"));
+            var i = new StackPanel(); i.Children.Add(Text(Localization.T("This page uninstalls, it doesn't install.", "Hier wird deinstalliert, nicht installiert."), "Red", true)); i.Children.Add(Text(s, "Text", false, "FsSmall"));
             var b = new Border { Child = i, BorderThickness = new Thickness(1), Padding = new Thickness(16, 10, 16, 11), Margin = new Thickness(0, 0, 0, 14) };
-            Farbe(b, Border.BackgroundProperty, "RotZ"); Farbe(b, Border.BorderBrushProperty, "RotRand"); b.SetResourceReference(Border.CornerRadiusProperty, "R3"); inhalt.Children.Add(b);
+            ColorOf(b, Border.BackgroundProperty, "RedZone"); ColorOf(b, Border.BorderBrushProperty, "RedBorder"); b.SetResourceReference(Border.CornerRadiusProperty, "R3"); content.Children.Add(b);
         }
 
-        UIElement Titel(string s)
+        UIElement TitleText(string s)
         {
             var t = Text(s, "Text", true); AutomationProperties.SetHeadingLevel(t, AutomationHeadingLevel.Level2);
             return new Border { Child = t, Margin = new Thickness(0, 22, 0, 8) };
         }
-        // Hier hinein kommen die Zeilen einer Liste. Sie liegen zusammen auf einer runden Fläche. Deren Innenabstand hält sie von den Ecken fern.
-        StackPanel Liste(Panel p, double oben = 0)
+        // The rows of a list go in here. They lie together on a round surface. Its padding keeps them away from the corners.
+        StackPanel List(Panel p, double top = 0)
         {
-            var i = new StackPanel(); p.Children.Add(Flaeche(i, oben)); return i;
+            var i = new StackPanel(); p.Children.Add(Surface(i, top)); return i;
         }
-        Border Flaeche(UIElement x, double oben)
+        Border Surface(UIElement x, double top)
         {
-            var b = new Border { Child = x, Padding = new Thickness(8, 8, 8, 8 - Luft), Margin = new Thickness(0, oben, 0, 0) };
-            Farbe(b, Border.BackgroundProperty, "Fl"); b.SetResourceReference(Border.CornerRadiusProperty, "R3"); return b;
+            var b = new Border { Child = x, Padding = new Thickness(8, 8, 8, 8 - Spacing), Margin = new Thickness(0, top, 0, 0) };
+            ColorOf(b, Border.BackgroundProperty, "Surface"); b.SetResourceReference(Border.CornerRadiusProperty, "R3"); return b;
         }
-        // Überschrift mit Liste, beides auf derselben Fläche.
-        StackPanel Abschnitt(Panel p, string s)
+        // Heading with list, both on the same surface.
+        StackPanel Section(Panel p, string s)
         {
-            var i = Liste(p, 14); var t = Text(s, "Text", true); t.Margin = new Thickness(6, 4, 6, 9); AutomationProperties.SetHeadingLevel(t, AutomationHeadingLevel.Level2); i.Children.Add(t); return i;
+            var i = List(p, 14); var t = Text(s, "Text", true); t.Margin = new Thickness(6, 4, 6, 9); AutomationProperties.SetHeadingLevel(t, AutomationHeadingLevel.Level2); i.Children.Add(t); return i;
         }
 
-        // Überschrift zum Auf- und Zuklappen. „gruppe“ ist der Schlüssel aus den Listen.
-        // Beim Suchen ist immer alles offen.
-        void Gruppe(StackPanel p, string gruppe, int anzahl, UIElement rechts, Action<StackPanel> fuelleSie)
+        // Heading that expands and collapses. "group" is the key from the lists.
+        // While searching everything is always open.
+        void Group(StackPanel p, string group, int total, UIElement right, Action<StackPanel> fillThem)
         {
-            var k = seite + "/" + gruppe; var name = Sprache.Name(gruppe); var auf = suche != "" || !zugeklappt.Contains(k);
+            var k = page + "/" + group; var name = Localization.Name(group); var up = search != "" || !collapsed.Contains(k);
             var t = Text(name, "Text", true);
-            var z = Text(anzahl.ToString(), "Leise", false, "FsKlein"); z.Margin = new Thickness(8, 0, 0, 0); z.VerticalAlignment = VerticalAlignment.Center;
+            var z = Text(total.ToString(), "Muted", false, "FsSmall"); z.Margin = new Thickness(8, 0, 0, 0); z.VerticalAlignment = VerticalAlignment.Center;
             var s = new StackPanel { Orientation = Orientation.Horizontal }; s.Children.Add(t); s.Children.Add(z);
-            var b = new Aufklapper { Style = (Style)FindResource("Gruppe"), Content = s, IsChecked = auf, IsEnabled = suche == "", TabIndex = 0 }; AutomationProperties.SetName(b, name); AutomationProperties.SetHeadingLevel(b, AutomationHeadingLevel.Level2);
-            var d = new DockPanel(); KeyboardNavigation.SetTabNavigation(d, KeyboardNavigationMode.Local); if (rechts != null && auf) { DockPanel.SetDock(rechts, Dock.Right); d.Children.Add(rechts); }
+            var b = new Disclosure { Style = (Style)FindResource("Group"), Content = s, IsChecked = up, IsEnabled = search == "", TabIndex = 0 }; AutomationProperties.SetName(b, name); AutomationProperties.SetHeadingLevel(b, AutomationHeadingLevel.Level2);
+            var d = new DockPanel(); KeyboardNavigation.SetTabNavigation(d, KeyboardNavigationMode.Local); if (right != null && up) { DockPanel.SetDock(right, Dock.Right); d.Children.Add(right); }
             d.Children.Add(b); var i = new StackPanel();
-            // Bleibt neben dem Knopf kein Platz für die Überschrift, rückt er darunter.
-            if (rechts != null) d.SizeChanged += (o, e) => { var unten = Eng && e.NewSize.Width - rechts.DesiredSize.Width < 230; DockPanel.SetDock(rechts, unten ? Dock.Bottom : Dock.Right); };
-            d.Margin = new Thickness(6, 2, 0, 7); var h = Liste(p, 14); h.Children.Add(d); h.Children.Add(i);
-            if (auf) fuelleSie(i);
+            // If there is no space for the heading next to the button, the button moves below it.
+            if (right != null) d.SizeChanged += (o, e) => { var bottom = Narrow && e.NewSize.Width - right.DesiredSize.Width < 230; DockPanel.SetDock(right, bottom ? Dock.Bottom : Dock.Right); };
+            d.Margin = new Thickness(6, 2, 0, 7); var h = List(p, 14); h.Children.Add(d); h.Children.Add(i);
+            if (up) fillThem(i);
             b.Click += (o, e) =>
             {
-                if (b.IsChecked == true) { zugeklappt.Remove(k); i.Children.Clear(); fuelleSie(i); } else { zugeklappt.Add(k); i.Children.Clear(); }
-                if (rechts != null) { if (!d.Children.Contains(rechts)) { DockPanel.SetDock(rechts, Dock.Right); d.Children.Insert(0, rechts); } rechts.Visibility = b.IsChecked == true ? Visibility.Visible : Visibility.Collapsed; }
-                MerkeGruppen();
+                if (b.IsChecked == true) { collapsed.Remove(k); i.Children.Clear(); fillThem(i); } else { collapsed.Add(k); i.Children.Clear(); }
+                if (right != null) { if (!d.Children.Contains(right)) { DockPanel.SetDock(right, Dock.Right); d.Children.Insert(0, right); } right.Visibility = b.IsChecked == true ? Visibility.Visible : Visibility.Collapsed; }
+                QueueGroups();
             };
         }
-        void MerkeGruppen() { if (merkeGruppen) Merker.Schreib(Einstellungen, "Eingeklappt", string.Join("|", zugeklappt)); }
-        internal bool merkeGruppen = true;
-        // Ein Knopf für alle Gruppen der Seite.
-        Button AlleKlappen(IEnumerable<string> namen)
+        void QueueGroups() { if (saveGroups) ValueStore.Write(Settings, "Eingeklappt", string.Join("|", collapsed)); }
+        internal bool saveGroups = true;
+        // One button for all groups of the page.
+        Button ToggleAll(IEnumerable<string> names)
         {
-            var l = namen.Select(n => seite + "/" + n).ToList(); Button b = null;
-            b = Knopf("", () => { if (l.All(zugeklappt.Contains)) zugeklappt.ExceptWith(l); else zugeklappt.UnionWith(l); MerkeGruppen(); FuelleErgebnisse(); }); b.Tag = l;
-            Action text = () => b.Content = l.All(zugeklappt.Contains) ? Sprache.T("Expand all", "Alle ausklappen") : Sprache.T("Collapse all", "Alle einklappen"); text();
-            ergebnisseNeu = () => { text(); b.IsEnabled = suche == ""; };
+            var l = names.Select(n => page + "/" + n).ToList(); Button b = null;
+            b = Button("", () => { if (l.All(collapsed.Contains)) collapsed.ExceptWith(l); else collapsed.UnionWith(l); QueueGroups(); FillResults(); }); b.Tag = l;
+            Action text = () => b.Content = l.All(collapsed.Contains) ? Localization.T("Expand all", "Alle ausklappen") : Localization.T("Collapse all", "Alle einklappen"); text();
+            refreshResults = () => { text(); b.IsEnabled = search == ""; };
             return b;
         }
-        Action ergebnisseNeu;
+        Action refreshResults;
 
-        FrameworkElement Symbol(string k, string name)
+        FrameworkElement IconOf(string k, string name)
         {
             const double g = 32; ImageSource b;
-            if (bilder.TryGetValue(k, out b) && b != null)
+            if (images.TryGetValue(k, out b) && b != null)
             {
-                var i = new StummesBild { Source = b, Width = g, Height = g, Margin = new Thickness(0, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center };
+                var i = new SilentImage { Source = b, Width = g, Height = g, Margin = new Thickness(0, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center };
                 RenderOptions.SetBitmapScalingMode(i, BitmapScalingMode.HighQuality);
-                // Schwarze Icons auf dunklem und weiße auf hellem Grund bekommen eine Fläche dahinter.
-                double l; if (!helligkeit.TryGetValue(b, out l)) helligkeit[b] = l = Symbole.Helligkeit((System.Windows.Media.Imaging.BitmapSource)b);
-                if (l < 0 || (Dunkel ? l > 55 : l < 225)) return i;
+                // Black icons on a dark and white ones on a light background get a surface behind them.
+                double l; if (!brightness.TryGetValue(b, out l)) brightness[b] = l = IconStore.Brightness((System.Windows.Media.Imaging.BitmapSource)b);
+                if (l < 0 || (Dark ? l > 55 : l < 225)) return i;
                 i.Margin = new Thickness(0); i.Width = i.Height = g * .78;
-                var u = new Border { Child = i, Width = g, Height = g, Margin = new Thickness(0, 0, 12, 0), Background = Dunkel ? Brushes.White : new SolidColorBrush(C("#2b3038")), VerticalAlignment = VerticalAlignment.Center };
+                var u = new Border { Child = i, Width = g, Height = g, Margin = new Thickness(0, 0, 12, 0), Background = Dark ? Brushes.White : new SolidColorBrush(C("#2b3038")), VerticalAlignment = VerticalAlignment.Center };
                 u.SetResourceReference(Border.CornerRadiusProperty, "R2"); return u;
             }
             int h = 7; foreach (var c in name) h = unchecked(h * 31 + c); h = ((h % 360) + 360) % 360;
-            var t = new StummerText { Text = name.Substring(0, 1).ToUpper(Sprache.Kultur), Foreground = Brushes.White, FontWeight = FontWeights.SemiBold, FontSize = g * .47, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-            var r = new Border { Child = t, Width = g, Height = g, Margin = new Thickness(0, 0, 12, 0), Background = new SolidColorBrush(Farbton(h)), VerticalAlignment = VerticalAlignment.Center };
+            var t = new SilentText { Text = name.Substring(0, 1).ToUpper(Localization.Culture), Foreground = Brushes.White, FontWeight = FontWeights.SemiBold, FontSize = g * .47, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+            var r = new Border { Child = t, Width = g, Height = g, Margin = new Thickness(0, 0, 12, 0), Background = new SolidColorBrush(Tint(h)), VerticalAlignment = VerticalAlignment.Center };
             r.SetResourceReference(Border.CornerRadiusProperty, "R2");
             return r;
         }
-        static Color Farbton(double h)
+        static Color Tint(double h)
         {
             Func<double, byte> f = n => { var k = (n + h / 30) % 12; return (byte)(255 * (.29 - .145 * Math.Max(-1, Math.Min(Math.Min(k - 3, 9 - k), 1)))); };
             return Color.FromRgb(f(0), f(8), f(4));
         }
 
-        // Inhalt einer Zeile: Symbol, Name mit Marke, Beschreibung, rechts beliebige Elemente.
-        FrameworkElement Zeile(FrameworkElement symbol, string name, string text, int risiko, params UIElement[] rechts)
+        // Content of a row: icon, name with marker, description, any elements on the right.
+        FrameworkElement Row(FrameworkElement icon, string name, string text, int risk, params UIElement[] right)
         {
-            return Zeile(symbol, name, text, risiko > 0 ? Marke(RisikoText(risiko), risiko) : null, rechts);
+            return Row(icon, name, text, risk > 0 ? Marker(RiskText(risk), risk) : null, right);
         }
-        FrameworkElement Zeile(FrameworkElement symbol, string name, string text, Border m, params UIElement[] rechts)
+        FrameworkElement Row(FrameworkElement icon, string name, string text, Border m, params UIElement[] right)
         {
             var d = new DockPanel();
-            if (symbol != null) d.Children.Add(symbol);
+            if (icon != null) d.Children.Add(icon);
             var r = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-            foreach (var x in rechts) if (x != null) r.Children.Add(x);
+            foreach (var x in right) if (x != null) r.Children.Add(x);
             DockPanel.SetDock(r, Dock.Right); d.Children.Add(r);
-            var kopf = new DockPanel { LastChildFill = false }; var n = Text(name, "Text", true);
-            if (m != null) { DockPanel.SetDock(m, Dock.Right); kopf.LastChildFill = true; var g = new Grid { HorizontalAlignment = HorizontalAlignment.Left }; g.ColumnDefinitions.Add(new ColumnDefinition()); g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); Grid.SetColumn(m, 1); g.Children.Add(n); g.Children.Add(m); kopf.Children.Add(g); }
-            else kopf.Children.Add(n);
-            if (string.IsNullOrEmpty(text)) { d.Children.Add(kopf); Untereinander(d, r); return d; }
-            var t = Text(text, "Leise", false, "FsKlein");
-            var s = new StackPanel { VerticalAlignment = VerticalAlignment.Center }; s.Children.Add(kopf); s.Children.Add(t); d.Children.Add(s);
-            d.Tag = t; Untereinander(d, r); return d;
+            var header = new DockPanel { LastChildFill = false }; var n = Text(name, "Text", true);
+            if (m != null) { DockPanel.SetDock(m, Dock.Right); header.LastChildFill = true; var g = new Grid { HorizontalAlignment = HorizontalAlignment.Left }; g.ColumnDefinitions.Add(new ColumnDefinition()); g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); Grid.SetColumn(m, 1); g.Children.Add(n); g.Children.Add(m); header.Children.Add(g); }
+            else header.Children.Add(n);
+            if (string.IsNullOrEmpty(text)) { d.Children.Add(header); Stacked(d, r); return d; }
+            var t = Text(text, "Muted", false, "FsSmall");
+            var s = new StackPanel { VerticalAlignment = VerticalAlignment.Center }; s.Children.Add(header); s.Children.Add(t); d.Children.Add(s);
+            d.Tag = t; Stacked(d, r); return d;
         }
-        // Bleibt neben Knöpfen kaum Platz für den Text, rücken sie darunter. Das kommt nur vor, wenn die eingestellte Größe den Bildschirm sprengt.
-        void Untereinander(DockPanel d, StackPanel r)
+        // If there is hardly any space for the text next to buttons, they move below it. That only happens if the chosen size goes beyond the screen.
+        void Stacked(DockPanel d, StackPanel r)
         {
             if (r.Children.Count == 0) return;
             d.SizeChanged += (o, e) =>
             {
-                var unten = Eng && e.NewSize.Width - r.DesiredSize.Width < 230; if (unten == (DockPanel.GetDock(r) == Dock.Bottom)) return;
-                DockPanel.SetDock(r, unten ? Dock.Bottom : Dock.Right); r.HorizontalAlignment = unten ? HorizontalAlignment.Right : HorizontalAlignment.Stretch; r.Margin = new Thickness(0, unten ? 6 : 0, 0, 0);
+                var bottom = Narrow && e.NewSize.Width - r.DesiredSize.Width < 230; if (bottom == (DockPanel.GetDock(r) == Dock.Bottom)) return;
+                DockPanel.SetDock(r, bottom ? Dock.Bottom : Dock.Right); r.HorizontalAlignment = bottom ? HorizontalAlignment.Right : HorizontalAlignment.Stretch; r.Margin = new Thickness(0, bottom ? 6 : 0, 0, 0);
             };
         }
 
-        // „allein“: die einzige Zeile ihres Abschnitts. Die Fläche darunter ist schon ihre Karte, ein zweiter Rahmen darin wäre doppelt.
-        Border Karte(UIElement x, bool allein = false)
+        // "alone": the only row of its section. The surface below is already its card, a second border inside would be double.
+        Border Card(UIElement x, bool alone = false)
         {
-            if (allein) return new Border { Child = x, Padding = new Thickness(6, 0, 6, 5), Margin = new Thickness(0, 0, 0, Luft) };
-            return new Border { Child = x, Style = (Style)FindResource("Zeile") };
+            if (alone) return new Border { Child = x, Padding = new Thickness(6, 0, 6, 5), Margin = new Thickness(0, 0, 0, Spacing) };
+            return new Border { Child = x, Style = (Style)FindResource("Row") };
         }
 
-        // Rechts in der Zeile steht, was ein gesetzter Haken bedeutet. Der Platz dafür bleibt frei, damit nichts springt.
-        // In schmalen Kacheln ist rechts kein Platz, dort steht es so lange anstelle der Beschreibung.
-        CheckBox Haken(string k, string name, FrameworkElement zeile, Func<Posten> p, Action danach = null, bool kachel = false)
+        // What a set check mark means is stated on the right of the row. Its space stays free so that nothing jumps.
+        // Narrow tiles have no space on the right, there it takes the place of the description meanwhile.
+        CheckBox CheckBox(string k, string name, FrameworkElement row, Func<QueueItem> p, Action after = null, bool tile = false)
         {
-            var weg = Entfernt(seite); var c = new CheckBox { Content = zeile, IsChecked = Vorgemerkt(k), Style = (Style)FindResource("ZeileHaken"), Tag = weg ? "weg" : null };
+            var gone = Removed(page); var c = new CheckBox { Content = row, IsChecked = Queued(k), Style = (Style)FindResource("RowCheck"), Tag = gone ? "gone" : null };
             AutomationProperties.SetName(c, name);
-            var v = Text(weg ? Sprache.T("Will be removed", "Wird entfernt") : Sprache.T("Queued", "Vorgemerkt"), weg ? "Rot" : "Ak", true, "FsKlein"); var t = kachel ? zeile.Tag as TextBlock : null;
+            var v = Text(gone ? Localization.T("Will be removed", "Wird entfernt") : Localization.T("Queued", "Vorgemerkt"), gone ? "Red" : "Accent", true, "FsSmall"); var t = tile ? row.Tag as TextBlock : null;
             StackPanel r = null;
-            if (t == null) { v.Margin = new Thickness(12, 0, 0, 0); r = ((DockPanel)zeile).Children.OfType<StackPanel>().First(x => DockPanel.GetDock(x) == Dock.Right); r.Children.Insert(0, v); foreach (FrameworkElement x in r.Children) x.HorizontalAlignment = HorizontalAlignment.Right; }
+            if (t == null) { v.Margin = new Thickness(12, 0, 0, 0); r = ((DockPanel)row).Children.OfType<StackPanel>().First(x => DockPanel.GetDock(x) == Dock.Right); r.Children.Insert(0, v); foreach (FrameworkElement x in r.Children) x.HorizontalAlignment = HorizontalAlignment.Right; }
             else { var e = (Panel)t.Parent; var i = e.Children.IndexOf(t); e.Children.RemoveAt(i); var g = new Grid(); g.Children.Add(t); g.Children.Add(v); v.VerticalAlignment = VerticalAlignment.Top; e.Children.Insert(i, g); }
-            Action zeig = () =>
+            Action show = () =>
             {
-                var an = c.IsChecked == true; v.Visibility = an ? Visibility.Visible : r != null && r.Orientation == Orientation.Vertical ? Visibility.Collapsed : Visibility.Hidden; if (t != null) t.Visibility = an ? Visibility.Hidden : Visibility.Visible;
-                AutomationProperties.SetItemStatus(c, an ? v.Text : ""); AutomationProperties.SetHelpText(c, an ? v.Text : weg ? Sprache.T("Check to remove", "Zum Entfernen anhaken") : "");
+                var on = c.IsChecked == true; v.Visibility = on ? Visibility.Visible : r != null && r.Orientation == Orientation.Vertical ? Visibility.Collapsed : Visibility.Hidden; if (t != null) t.Visibility = on ? Visibility.Hidden : Visibility.Visible;
+                AutomationProperties.SetItemStatus(c, on ? v.Text : ""); AutomationProperties.SetHelpText(c, on ? v.Text : gone ? Localization.T("Check to remove", "Zum Entfernen anhaken") : "");
             };
-            // Im schmalen Fenster rückt es über das, was rechts steht, damit der Name genug Platz behält.
-            if (r != null && r.Children.Count > 1) zeile.SizeChanged += (o, e) => { r.Orientation = e.NewSize.Width < 500 ? Orientation.Vertical : Orientation.Horizontal; zeig(); };
-            zeig(); c.Click += (o, e) => { if (c.IsChecked == true) Merke(p()); else Entmerke(k); zeig(); if (danach != null) danach(); };
+            // In a narrow window it moves above what is on the right so that the name keeps enough space.
+            if (r != null && r.Children.Count > 1) row.SizeChanged += (o, e) => { r.Orientation = e.NewSize.Width < 500 ? Orientation.Vertical : Orientation.Horizontal; show(); };
+            show(); c.Click += (o, e) => { if (c.IsChecked == true) Remember(p()); else Unqueue(k); show(); if (after != null) after(); };
             return c;
         }
 
-        // Graut den Inhalt einer Zeile aus. Was rechts steht, bleibt gut lesbar.
-        static void Graue(FrameworkElement zeile) { foreach (FrameworkElement e in ((DockPanel)zeile).Children) if (DockPanel.GetDock(e) != Dock.Right) e.SetResourceReference(OpacityProperty, "Matt"); }
+        // Grays out the content of a row. What is on the right stays easy to read.
+        static void Gray(FrameworkElement row) { foreach (FrameworkElement e in ((DockPanel)row).Children) if (DockPanel.GetDock(e) != Dock.Right) e.SetResourceReference(OpacityProperty, "Dim"); }
 
-        UIElement Schaltzeile(string k, bool an, FrameworkElement symbol, string name, string text, int risiko, Func<Posten> p, UIElement extra = null)
+        UIElement SwitchRow(string k, bool on, FrameworkElement icon, string name, string text, int risk, Func<QueueItem> p, UIElement extra = null)
         {
-            var v = Text(Sprache.T("Queued", "Vorgemerkt"), "Ak", true, "FsKlein"); v.Margin = new Thickness(8, 0, 0, 0);
-            var s = new CheckBox { Style = (Style)FindResource("Schalter"), IsChecked = an != Vorgemerkt(k), Margin = new Thickness(10, 0, 0, 0) };
+            var v = Text(Localization.T("Queued", "Vorgemerkt"), "Accent", true, "FsSmall"); v.Margin = new Thickness(8, 0, 0, 0);
+            var s = new CheckBox { Style = (Style)FindResource("Switch"), IsChecked = on != Queued(k), Margin = new Thickness(10, 0, 0, 0) };
             AutomationProperties.SetName(s, name);
-            var b = Karte(Zeile(symbol, name, text, risiko, v, extra, s));
-            Action zeig = () => { var w = Vorgemerkt(k); v.Visibility = w ? Visibility.Visible : Visibility.Hidden; b.Tag = w ? "an" : null; s.IsChecked = an != w; AutomationProperties.SetItemStatus(s, w ? v.Text : ""); AutomationProperties.SetHelpText(s, w ? v.Text : ""); };
-            zeig(); s.Click += (o, e) => { if (Vorgemerkt(k)) Entmerke(k); else Merke(p()); zeig(); };
+            var b = Card(Row(icon, name, text, risk, v, extra, s));
+            Action show = () => { var w = Queued(k); v.Visibility = w ? Visibility.Visible : Visibility.Hidden; b.Tag = w ? "on" : null; s.IsChecked = on != w; AutomationProperties.SetItemStatus(s, w ? v.Text : ""); AutomationProperties.SetHelpText(s, w ? v.Text : ""); };
+            show(); s.Click += (o, e) => { if (Queued(k)) Unqueue(k); else Remember(p()); show(); };
             return b;
         }
 
-        Action startNeu; // frischt den Knopf „Defekte Einträge aufräumen“ auf
-        // Eine Zeile im Autostart: Schalten und Löschen schließen sich aus. Was zum Löschen vorgemerkt ist, lässt sich nicht schalten.
-        UIElement Startzeile(AutostartEintrag e)
+        Action startRefresh; // refreshes the button "Clean up broken entries"
+        // A row in startup: switching and deleting exclude each other. What is queued for deletion cannot be switched.
+        UIElement StartupRow(StartupEntry e)
         {
-            var k = "s:" + e.Schluessel; var name = e.Anzeige + (e.Defekt ? Sprache.T(", broken", ", defekt") : "");
-            // Beide Texte liegen übereinander, damit beim Wechsel nichts springt.
-            var an = Text(Sprache.T("Queued", "Vorgemerkt"), "Ak", true, "FsKlein"); var weg = Text(Sprache.T("Will be deleted", "Wird gelöscht"), "Rot", true, "FsKlein"); an.HorizontalAlignment = weg.HorizontalAlignment = HorizontalAlignment.Right;
-            var v = new Grid { Margin = new Thickness(12, 0, 0, 0) }; v.Children.Add(an); v.Children.Add(weg);
-            var s = new CheckBox { Style = (Style)FindResource("Schalter"), Margin = new Thickness(10, 0, 0, 0) }; AutomationProperties.SetName(s, name);
-            var l = Knopf("", () => { }, "LinkWeg"); l.MinWidth = 78; l.HorizontalAlignment = HorizontalAlignment.Right;
-            var tasten = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right }; tasten.Children.Add(l); tasten.Children.Add(s);
-            var r = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center }; r.Children.Add(v); r.Children.Add(tasten);
-            var text = (e.Grund == null ? "" : (e.Defekt ? "" : Sprache.T("Can't be checked: ", "Nicht prüfbar: ")) + e.Grund() + "\n") + e.Quelle() + ": " + StartBefehl(e.Befehl);
-            var z = Zeile(Symbol(k, e.Anzeige), e.Anzeige, text, e.Defekt ? Marke(Sprache.T("Broken", "Defekt"), 1) : null, r); var b = Karte(z);
-            Action zeig = () =>
+            var k = "s:" + e.Key; var name = e.Display + (e.Broken ? Localization.T(", broken", ", defekt") : "");
+            // Both texts lie on top of each other so that nothing jumps on switching.
+            var on = Text(Localization.T("Queued", "Vorgemerkt"), "Accent", true, "FsSmall"); var gone = Text(Localization.T("Will be deleted", "Wird gelöscht"), "Red", true, "FsSmall"); on.HorizontalAlignment = gone.HorizontalAlignment = HorizontalAlignment.Right;
+            var v = new Grid { Margin = new Thickness(12, 0, 0, 0) }; v.Children.Add(on); v.Children.Add(gone);
+            var s = new CheckBox { Style = (Style)FindResource("Switch"), Margin = new Thickness(10, 0, 0, 0) }; AutomationProperties.SetName(s, name);
+            var l = Button("", () => { }, "LinkRemove"); l.MinWidth = 78; l.HorizontalAlignment = HorizontalAlignment.Right;
+            var keys = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right }; keys.Children.Add(l); keys.Children.Add(s);
+            var r = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center }; r.Children.Add(v); r.Children.Add(keys);
+            var text = (e.Reason == null ? "" : (e.Broken ? "" : Localization.T("Can't be checked: ", "Nicht prüfbar: ")) + e.Reason() + "\n") + e.Source() + ": " + StartCommand(e.Command);
+            var z = Row(IconOf(k, e.Display), e.Display, text, e.Broken ? Marker(Localization.T("Broken", "Defekt"), 1) : null, r); var b = Card(z);
+            Action show = () =>
             {
-                var p = auftrag.FirstOrDefault(x => x.K == k); var loescht = p != null && p.Loescht; var stand = p == null ? "" : loescht ? weg.Text : an.Text;
-                an.Visibility = p != null && !loescht ? Visibility.Visible : Visibility.Hidden; weg.Visibility = loescht ? Visibility.Visible : Visibility.Hidden; v.Visibility = p == null && r.Orientation == Orientation.Vertical ? Visibility.Collapsed : Visibility.Visible;
-                b.Tag = p == null ? null : loescht ? "weg" : "an"; s.IsChecked = e.An != (p != null && !loescht); s.IsEnabled = !loescht && e.Name.Length > 0;
-                l.Content = loescht ? Sprache.T("Keep", "Behalten") : Sprache.T("Delete", "Löschen"); AutomationProperties.SetName(l, loescht ? Sprache.T("Keep " + e.Anzeige, e.Anzeige + " behalten") : Sprache.T("Delete " + e.Anzeige, e.Anzeige + " löschen"));
-                foreach (var c in new Control[] { s, l }) { AutomationProperties.SetItemStatus(c, stand); AutomationProperties.SetHelpText(c, stand != "" ? stand : e.Defekt ? e.Grund() : ""); }
+                var p = job.FirstOrDefault(x => x.K == k); var deletes = p != null && p.Deletes; var state = p == null ? "" : deletes ? gone.Text : on.Text;
+                on.Visibility = p != null && !deletes ? Visibility.Visible : Visibility.Hidden; gone.Visibility = deletes ? Visibility.Visible : Visibility.Hidden; v.Visibility = p == null && r.Orientation == Orientation.Vertical ? Visibility.Collapsed : Visibility.Visible;
+                b.Tag = p == null ? null : deletes ? "gone" : "on"; s.IsChecked = e.On != (p != null && !deletes); s.IsEnabled = !deletes && e.Name.Length > 0;
+                l.Content = deletes ? Localization.T("Keep", "Behalten") : Localization.T("Delete", "Löschen"); AutomationProperties.SetName(l, deletes ? Localization.T("Keep " + e.Display, e.Display + " behalten") : Localization.T("Delete " + e.Display, e.Display + " löschen"));
+                foreach (var c in new Control[] { s, l }) { AutomationProperties.SetItemStatus(c, state); AutomationProperties.SetHelpText(c, state != "" ? state : e.Broken ? e.Reason() : ""); }
             };
-            z.SizeChanged += (o, x) => { r.Orientation = x.NewSize.Width < 560 ? Orientation.Vertical : Orientation.Horizontal; zeig(); };
-            zeig(); s.Click += (o, x) => { if (Vorgemerkt(k)) Entmerke(k); else Merke(PostenAutostart(e)); zeig(); };
-            l.Click += (o, x) => { var w = auftrag.Any(p => p.K == k && p.Loescht); Entmerke(k); if (!w) Merke(PostenLoeschen(e)); zeig(); if (startNeu != null) startNeu(); };
+            z.SizeChanged += (o, x) => { r.Orientation = x.NewSize.Width < 560 ? Orientation.Vertical : Orientation.Horizontal; show(); };
+            show(); s.Click += (o, x) => { if (Queued(k)) Unqueue(k); else Remember(ItemStartup(e)); show(); };
+            l.Click += (o, x) => { var w = job.Any(p => p.K == k && p.Deletes); Unqueue(k); if (!w) Remember(ItemDelete(e)); show(); if (startRefresh != null) startRefresh(); };
             return b;
         }
 
-        Panel Gitter(IEnumerable<UIElement> l, double breite = 0)
+        Panel MakeGrid(IEnumerable<UIElement> l, double width = 0)
         {
-            // Rechts steht der Abstand der letzten Spalte über, damit alles mit dem Suchfeld abschließt.
+            // The spacing of the last column sticks out on the right so that everything lines up with the search box.
             
-            var g = new System.Windows.Controls.Primitives.UniformGrid { VerticalAlignment = VerticalAlignment.Top, Columns = 3, Margin = new Thickness(0, 0, -Luft, 0) };
-            foreach (var x in l) { g.Children.Add(x); var f = x as FrameworkElement; if (f != null) f.Margin = new Thickness(0, 0, Luft, Luft); }
-            g.SizeChanged += (o, e) => { var n = Math.Max(1, (int)(e.NewSize.Width / (breite > 0 ? breite : 275))); if (breite > 0) n = Halbe(n); if (g.Columns != n) g.Columns = n; };
+            var g = new System.Windows.Controls.Primitives.UniformGrid { VerticalAlignment = VerticalAlignment.Top, Columns = 3, Margin = new Thickness(0, 0, -Spacing, 0) };
+            foreach (var x in l) { g.Children.Add(x); var f = x as FrameworkElement; if (f != null) f.Margin = new Thickness(0, 0, Spacing, Spacing); }
+            g.SizeChanged += (o, e) => { var n = Math.Max(1, (int)(e.NewSize.Width / (width > 0 ? width : 275))); if (width > 0) n = Halves(n); if (g.Columns != n) g.Columns = n; };
             return g;
         }
 
-        // Kurze Auswahl aus acht Feldern: 8, 4, 2 oder 1 je Reihe, damit keins allein übrig bleibt.
-        static int Halbe(int n) { return n >= 8 ? 8 : n >= 4 ? 4 : Math.Min(n, 2); }
-        // Hier hat jede Zeile ihre eigene Höhe, damit eine lange Beschreibung nicht alle anderen streckt.
-        static Panel GitterFrei(IEnumerable<UIElement> l)
+        // Short choice of eight boxes: 8, 4, 2 or 1 per row, so that none is left over alone.
+        static int Halves(int n) { return n >= 8 ? 8 : n >= 4 ? 4 : Math.Min(n, 2); }
+        // Every row has its own height here so that a long description does not stretch all the others.
+        static Panel GridFree(IEnumerable<UIElement> l)
         {
             var g = new Grid { VerticalAlignment = VerticalAlignment.Top };
             foreach (var x in l) { g.Children.Add(x); g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto }); }
-            Action<int> lege = n =>
+            Action<int> put = n =>
             {
                 if (g.ColumnDefinitions.Count == n) return;
                 g.ColumnDefinitions.Clear(); for (int i = 0; i < n; i++) g.ColumnDefinitions.Add(new ColumnDefinition());
                 for (int i = 0; i < g.Children.Count; i++) { Grid.SetColumn(g.Children[i], i % n); Grid.SetRow(g.Children[i], i / n); }
             };
-            lege(4); g.SizeChanged += (o, e) => lege(Math.Max(1, (int)(e.NewSize.Width / 215)));
+            put(4); g.SizeChanged += (o, e) => put(Math.Max(1, (int)(e.NewSize.Width / 215)));
             return g;
         }
 
-        // Trennt Abschnitte innerhalb einer Kategorie.
-        UIElement Strich() { var b = new Border { Height = 1, Margin = new Thickness(6, 6, 6, 12) }; Farbe(b, Border.BackgroundProperty, "Rand"); return b; }
+        // Separates sections within a category.
+        UIElement Line() { var b = new Border { Height = 1, Margin = new Thickness(6, 6, 6, 12) }; ColorOf(b, Border.BackgroundProperty, "Border"); return b; }
 
-        UIElement Leer(string s) { var t = Text(s, "Leise"); t.Margin = new Thickness(0, 10, 0, 10); return t; }
+        UIElement EmptyNote(string s) { var t = Text(s, "Muted"); t.Margin = new Thickness(0, 10, 0, 10); return t; }
 
-        // ---------- Suche ----------
-        StackPanel ergebnisse; Action fuelle;
-        void Suche(Action<StackPanel> f, params FrameworkElement[] knoepfe)
+        // ---------- Search ----------
+        StackPanel results; Action fill;
+        void Search(Action<StackPanel> f, params FrameworkElement[] buttons)
         {
-            var d = new DockPanel(); KeyboardNavigation.SetTabNavigation(d, KeyboardNavigationMode.Local); if (!knoepfe.Any(b => b.Tag is List<string>)) ergebnisseNeu = null;
-            // Neben den Knöpfen bleibt genug Platz zum Tippen, sonst rutschen sie unter das Suchfeld.
-            var r = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right }; foreach (var b in knoepfe) r.Children.Add(b);
-            DockPanel.SetDock(r, Dock.Right); d.Children.Add(r); double breite = 0;
+            var d = new DockPanel(); KeyboardNavigation.SetTabNavigation(d, KeyboardNavigationMode.Local); if (!buttons.Any(b => b.Tag is List<string>)) refreshResults = null;
+            // Enough space for typing stays next to the buttons, otherwise they slip below the search box.
+            var r = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right }; foreach (var b in buttons) r.Children.Add(b);
+            DockPanel.SetDock(r, Dock.Right); d.Children.Add(r); double width = 0;
             d.SizeChanged += (o, e) =>
             {
-                breite = Math.Max(breite, r.Children.Cast<UIElement>().Sum(x => x.DesiredSize.Width)); var eng = e.NewSize.Width - breite < 180;
-                DockPanel.SetDock(r, eng ? Dock.Bottom : Dock.Right); foreach (FrameworkElement b in r.Children) b.Margin = new Thickness(8, eng ? 8 : 0, 0, 0);
+                width = Math.Max(width, r.Children.Cast<UIElement>().Sum(x => x.DesiredSize.Width)); var narrow = e.NewSize.Width - width < 180;
+                DockPanel.SetDock(r, narrow ? Dock.Bottom : Dock.Right); foreach (FrameworkElement b in r.Children) b.Margin = new Thickness(8, narrow ? 8 : 0, 0, 0);
             };
-            var t = Feld(suche, Sprache.T("Search", "Suchen")); t.TabIndex = 0;
-            var h = Text(Sprache.T("Search", "Suchen"), "Leise"); h.IsHitTestVisible = false; h.Margin = new Thickness(16, 0, 0, 0); h.Visibility = suche == "" ? Visibility.Visible : Visibility.Hidden;
-            var g = new Grid(); g.Children.Add(t); g.Children.Add(h); d.Children.Add(g); inhalt.Children.Add(d);
-            var p = new StackPanel(); inhalt.Children.Add(p); ergebnisse = p; fuelle = () => f(p);
-            t.TextChanged += (o, e) => { suche = t.Text; h.Visibility = suche == "" ? Visibility.Visible : Visibility.Hidden; FuelleErgebnisse(); trefferUhr.Stop(); if (suche != "") trefferUhr.Start(); };
-            FuelleErgebnisse();
+            var t = Field(search, Localization.T("Search", "Suchen")); t.TabIndex = 0;
+            var h = Text(Localization.T("Search", "Suchen"), "Muted"); h.IsHitTestVisible = false; h.Margin = new Thickness(16, 0, 0, 0); h.Visibility = search == "" ? Visibility.Visible : Visibility.Hidden;
+            var g = new Grid(); g.Children.Add(t); g.Children.Add(h); d.Children.Add(g); content.Children.Add(d);
+            var p = new StackPanel(); content.Children.Add(p); results = p; fill = () => f(p);
+            t.TextChanged += (o, e) => { search = t.Text; h.Visibility = search == "" ? Visibility.Visible : Visibility.Hidden; FillResults(); hitTimer.Stop(); if (search != "") hitTimer.Start(); };
+            FillResults();
         }
-        // Wie viele Treffer es gibt, sagt das Vorleseprogramm erst, wenn die Eingabe kurz ruht.
-        System.Windows.Threading.DispatcherTimer trefferUhr;
-        void SagTreffer()
+        // The screen reader only says how many hits there are once the input rests for a moment.
+        System.Windows.Threading.DispatcherTimer hitTimer;
+        void AnnounceHits()
         {
-            trefferUhr.Stop(); if (suche == "" || ergebnisse == null || !ergebnisse.IsLoaded) return;
-            var n = Elemente(ergebnisse).Count(x => x.Style != null && (x.Style == FindResource("Zeile") || x.Style == FindResource("ZeileHaken"))); Zugang.Ansage(this, Sprache.Anzahl(n, "result", "results", "Treffer", "Treffer"));
+            hitTimer.Stop(); if (search == "" || results == null || !results.IsLoaded) return;
+            var n = Elements(results).Count(x => x.Style != null && (x.Style == FindResource("Row") || x.Style == FindResource("RowCheck"))); Accessibility.Announcement(this, Localization.Total(n, "result", "results", "Treffer", "Treffer"));
         }
-        static IEnumerable<FrameworkElement> Elemente(DependencyObject o) { foreach (var k in LogicalTreeHelper.GetChildren(o).OfType<FrameworkElement>()) { yield return k; foreach (var x in Elemente(k)) yield return x; } }
-        void FuelleErgebnisse()
+        static IEnumerable<FrameworkElement> Elements(DependencyObject o) { foreach (var k in LogicalTreeHelper.GetChildren(o).OfType<FrameworkElement>()) { yield return k; foreach (var x in Elements(k)) yield return x; } }
+        void FillResults()
         {
-            ergebnisse.Children.Clear(); fuelle(); if (ergebnisseNeu != null) ergebnisseNeu();
-            if (ergebnisse.Children.Count == 0) ergebnisse.Children.Add(Leer(suche == "" ? Sprache.T("There is nothing here.", "Hier ist nichts vorhanden.") : Sprache.T("Nothing found for “" + suche + "”.", "Nichts gefunden für „" + suche + "“.")));
+            results.Children.Clear(); fill(); if (refreshResults != null) refreshResults();
+            if (results.Children.Count == 0) results.Children.Add(EmptyNote(search == "" ? Localization.T("There is nothing here.", "Hier ist nichts vorhanden.") : Localization.T("Nothing found for “" + search + "”.", "Nichts gefunden für „" + search + "“.")));
         }
-        // Nach dem Laden: Fokus und Bildlauf bleiben, auch wenn Zeilen umziehen.
-        internal void Erneuere()
+        // After loading: focus and scroll position stay, even if rows move.
+        internal void Refresh()
         {
-            var stand = rolle.VerticalOffset; var alt = System.Windows.Input.FocusManager.GetFocusedElement(this) as Control; if (alt != null && !ergebnisse.IsAncestorOf(alt)) alt = null;
-            FuelleErgebnisse(); ergebnisse.UpdateLayout();
-            var neu = alt == null ? null : Steuerelemente(ergebnisse).FirstOrDefault(x => x.GetType() == alt.GetType() && Benannt(x) == Benannt(alt) && x.IsEnabled); if (alt != null) (neu ?? Steuerelemente(ergebnisse).FirstOrDefault(x => x.Focusable && x.IsEnabled && x.IsVisible) ?? navHier).Focus();
-            rolle.ScrollToVerticalOffset(stand);
+            var state = scroller.VerticalOffset; var old = System.Windows.Input.FocusManager.GetFocusedElement(this) as Control; if (old != null && !results.IsAncestorOf(old)) old = null;
+            FillResults(); results.UpdateLayout();
+            var fresh = old == null ? null : Controls(results).FirstOrDefault(x => x.GetType() == old.GetType() && Named(x) == Named(old) && x.IsEnabled); if (old != null) (fresh ?? Controls(results).FirstOrDefault(x => x.Focusable && x.IsEnabled && x.IsVisible) ?? navCurrent).Focus();
+            scroller.ScrollToVerticalOffset(state);
         }
-        static string Benannt(Control c) { var n = AutomationProperties.GetName(c); var i = c as ContentControl; return n != "" || i == null ? n : i.Content as string ?? ""; }
-        static IEnumerable<Control> Steuerelemente(DependencyObject o)
+        static string Named(Control c) { var n = AutomationProperties.GetName(c); var i = c as ContentControl; return n != "" || i == null ? n : i.Content as string ?? ""; }
+        static IEnumerable<Control> Controls(DependencyObject o)
         {
-            foreach (var k in LogicalTreeHelper.GetChildren(o).OfType<DependencyObject>()) { if (k is Control) yield return (Control)k; foreach (var x in Steuerelemente(k)) yield return x; }
+            foreach (var k in LogicalTreeHelper.GetChildren(o).OfType<DependencyObject>()) { if (k is Control) yield return (Control)k; foreach (var x in Controls(k)) yield return x; }
         }
-        bool Passt(params string[] t) { return Sprache.Kultur.CompareInfo.IndexOf(string.Join(" ", t), suche.Trim(), System.Globalization.CompareOptions.IgnoreCase) >= 0; }
-        Button NeuVersuchen() { var b = Knopf(Sprache.T("Try again", "Neu versuchen"), () => LadeAlles(true)); b.HorizontalAlignment = HorizontalAlignment.Left; b.Margin = new Thickness(0, 4, 0, 8); return b; }
-        bool Zustand(Panel p, string name, bool da, string wartet)
+        bool Matches(params string[] t) { return Localization.Culture.CompareInfo.IndexOf(string.Join(" ", t), search.Trim(), System.Globalization.CompareOptions.IgnoreCase) >= 0; }
+        Button Retry() { var b = Button(Localization.T("Try again", "Neu versuchen"), () => LoadAll(true)); b.HorizontalAlignment = HorizontalAlignment.Left; b.Margin = new Thickness(0, 4, 0, 8); return b; }
+        bool Status(Panel p, string name, bool present, string waits)
         {
             Exception f;
-            if (ladefehler.TryGetValue(name, out f)) { p.Children.Add(Kasten(Sprache.T("Loading failed: ", "Laden fehlgeschlagen: ") + f.Message)); p.Children.Add(NeuVersuchen()); return false; }
-            if (!da) { p.Children.Add(Leer(wartet)); wartetAuf = name; }
-            return da;
+            if (loadError.TryGetValue(name, out f)) { p.Children.Add(Box(Localization.T("Loading failed: ", "Laden fehlgeschlagen: ") + f.Message)); p.Children.Add(Retry()); return false; }
+            if (!present) { p.Children.Add(EmptyNote(waits)); waitingFor = name; }
+            return present;
         }
 
-        // ---------- Seiten ----------
-        void SeiteUebersicht()
+        // ---------- Pages ----------
+        void PageOverview()
         {
-            Kopf(Seite("Übersicht"), null);
-            if (neueVersion != null) { var u = Karte(Zeile(null, Sprache.T("Version " + Aktualisierung.LiesVersion(neueVersion.tag_name) + " is here", "Version " + Aktualisierung.LiesVersion(neueVersion.tag_name) + " ist da"), Sprache.T("You are using version ", "Du benutzt Version ") + laufend + ".", 0, Knopf(Sprache.T("Update now", "Jetzt aktualisieren"), () => { var y = Wechsle(neueVersion); }, "Haupt")), true); Liste(inhalt, 12).Children.Add(u); }
-            if (Konto.Abweichend) inhalt.Children.Add(Kasten(Sprache.T("The program is running as “" + Environment.UserName + "”, but “" + Konto.Angemeldet() + "” is signed in. Personal settings would be changed in the wrong account.",
-                "Das Programm läuft unter dem Konto „" + Environment.UserName + "“, angemeldet ist aber „" + Konto.Angemeldet() + "“. Persönliche Einstellungen würden im falschen Konto geändert.")));
+            Header(Page("Übersicht"), null);
+            if (newVersion != null) { var u = Card(Row(null, Localization.T("Version " + SelfUpdate.ReadVersion(newVersion.tag_name) + " is here", "Version " + SelfUpdate.ReadVersion(newVersion.tag_name) + " ist da"), Localization.T("You are using version ", "Du benutzt Version ") + current + ".", 0, Button(Localization.T("Update now", "Jetzt aktualisieren"), () => { var y = SwitchTo(newVersion); }, "Primary")), true); List(content, 12).Children.Add(u); }
+            if (Account.Different) content.Children.Add(Box(Localization.T("The program is running as “" + Environment.UserName + "”, but “" + Account.SignedIn() + "” is signed in. Personal settings would be changed in the wrong account.",
+                "Das Programm läuft unter dem Konto „" + Environment.UserName + "“, angemeldet ist aber „" + Account.SignedIn() + "“. Persönliche Einstellungen würden im falschen Konto geändert.")));
             var k = new Border { Padding = new Thickness(19, 15, 5, 3), BorderThickness = new Thickness(1), Margin = new Thickness(0, 12, 0, 0) };
-            Farbe(k, Border.BackgroundProperty, "Fl"); Farbe(k, Border.BorderBrushProperty, "KaRand"); k.SetResourceReference(Border.CornerRadiusProperty, "R3");
-            inhalt.Children.Add(k);
-            var warte = new StackPanel();
-            if (!Zustand(warte, "Hardware", geraete != null, Sprache.T("Reading hardware …", "Hardware wird gelesen …"))) k.Child = warte;
+            ColorOf(k, Border.BackgroundProperty, "Surface"); ColorOf(k, Border.BorderBrushProperty, "CardBorder"); k.SetResourceReference(Border.CornerRadiusProperty, "R3");
+            content.Children.Add(k);
+            var wait = new StackPanel();
+            if (!Status(wait, "Hardware", devices != null, Localization.T("Reading hardware …", "Hardware wird gelesen …"))) k.Child = wait;
             else
             {
                 var g = new List<UIElement>();
-                foreach (var x in geraete.Where(x => !x.Fehlt))
+                foreach (var x in devices.Where(x => !x.Missing))
                 {
                     var s = new StackPanel { Margin = new Thickness(0, 0, 14, 12) };
-                    s.Children.Add(Text(x.Art(), "Leise", false, "FsKlein"));
-                    var m = Text(x.Titel, "Ak", true); s.Children.Add(m);
-                    if (x.Angaben() != "") s.Children.Add(Text(x.Angaben(), "Leise", false, "FsKlein"));
+                    s.Children.Add(Text(x.Kind(), "Muted", false, "FsSmall"));
+                    var m = Text(x.Title, "Accent", true); s.Children.Add(m);
+                    if (x.Details() != "") s.Children.Add(Text(x.Details(), "Muted", false, "FsSmall"));
                     g.Add(s);
                 }
-                // Jede Zeile ist nur so hoch wie nötig, sonst bleibt unten eine leere Fläche.
-                k.Child = GitterFrei(g);
+                // Every row is only as high as needed, otherwise an empty surface is left at the bottom.
+                k.Child = GridFree(g);
             }
-            inhalt.Children.Add(Titel(Sprache.T("At a glance", "Auf einen Blick")));
+            content.Children.Add(TitleText(Localization.T("At a glance", "Auf einen Blick")));
             var l = new List<UIElement>();
             foreach (var n in new[] { "Programm-Updates", "Hardware", "Autostart", "Aufräumen", "Windows Update" })
             {
-                var s = n; var i = Bild(Info[s].Icon, 22); Farbe(i, Shape.StrokeProperty, "Ak"); i.Margin = new Thickness(0, 0, 13, 0);
-                var b = new Button { Content = Zeile(i, Seite(s), ladefehler.ContainsKey(s) ? Sprache.T("Loading failed", "Laden fehlgeschlagen") : Info[s].Kurz(), 0), Style = (Style)FindResource("Kachel"), HorizontalContentAlignment = HorizontalAlignment.Left, Padding = new Thickness(15, 12, 15, 12), VerticalAlignment = VerticalAlignment.Stretch };
-                AutomationProperties.SetName(b, Seite(s) + ": " + Info[s].Kurz()); b.Click += (o, e) => Gehe(s); l.Add(b);
+                var s = n; var i = Picture(Info[s].Icon, 22); ColorOf(i, Shape.StrokeProperty, "Accent"); i.Margin = new Thickness(0, 0, 13, 0);
+                var b = new Button { Content = Row(i, Page(s), loadError.ContainsKey(s) ? Localization.T("Loading failed", "Laden fehlgeschlagen") : Info[s].Short(), 0), Style = (Style)FindResource("Tile"), HorizontalContentAlignment = HorizontalAlignment.Left, Padding = new Thickness(15, 12, 15, 12), VerticalAlignment = VerticalAlignment.Stretch };
+                AutomationProperties.SetName(b, Page(s) + ": " + Info[s].Short()); b.Click += (o, e) => Go(s); l.Add(b);
             }
-            var gi = Gitter(l); gi.Margin = new Thickness(0, 0, -9, 0); foreach (FrameworkElement f in gi.Children) f.Margin = new Thickness(0, 0, 9, 9);
-            inhalt.Children.Add(gi);
+            var gi = MakeGrid(l); gi.Margin = new Thickness(0, 0, -9, 0); foreach (FrameworkElement f in gi.Children) f.Margin = new Thickness(0, 0, 9, 9);
+            content.Children.Add(gi);
         }
 
-        // Nur die Frage, was schon installiert ist, blieb ohne Antwort. Dass WinGet sonst arbeitet, zeigt die Suche nach Updates: Sie fragt dieselbe Quelle.
-        bool NurPruefungFehlt { get { return installiert == null && ladefehler.ContainsKey("Programme") && Winget.Da && updates != null; } }
+        // Only the question of what is already installed got no answer. The search for updates shows that WinGet works otherwise: it asks the same source.
+        bool OnlyCheckMissing { get { return installed == null && loadError.ContainsKey("Programme") && Winget.Present && updates != null; } }
 
-        void SeiteProgramme()
+        void PageApps()
         {
-            Kopf(Seite("Programme"), Sprache.T("Check what you want to install. Installed programs are grayed out. You can remove them under “Uninstall”.", "Hake an, was du installieren möchtest. Installierte Programme sind ausgegraut. Entfernen kannst du sie unter „Deinstallieren“."));
-            Suche(p =>
+            Header(Page("Programme"), Localization.T("Check what you want to install. Installed programs are grayed out. You can remove them under “Uninstall”.", "Hake an, was du installieren möchtest. Installierte Programme sind ausgegraut. Entfernen kannst du sie unter „Deinstallieren“."));
+            Search(p =>
             {
-                Exception f; if (ladefehler.TryGetValue("Programme", out f)) p.Children.Add(Kasten(NurPruefungFehlt
-                    ? Sprache.T("WUT could not find out which programs are already installed. You can still install programs. Message: ", "WUT konnte nicht feststellen, welche Programme schon installiert sind. Du kannst trotzdem Programme installieren. Meldung: ") + f.Message
-                    : Sprache.T("WinGet is not responding: ", "WinGet antwortet nicht: ") + f.Message));
+                Exception f; if (loadError.TryGetValue("Programme", out f)) p.Children.Add(Box(OnlyCheckMissing
+                    ? Localization.T("WUT could not find out which programs are already installed. You can still install programs. Message: ", "WUT konnte nicht feststellen, welche Programme schon installiert sind. Du kannst trotzdem Programme installieren. Meldung: ") + f.Message
+                    : Localization.T("WinGet is not responding: ", "WinGet antwortet nicht: ") + f.Message));
                 if (f != null)
                 {
-                    var k = new WrapPanel(); k.Children.Add(NeuVersuchen()); var rep = Knopf(Sprache.T("Repair WinGet", "WinGet reparieren"), () => { var y = RepariereWinget(); }); rep.Margin = new Thickness(8, 4, 0, 8); k.Children.Add(rep); p.Children.Add(k);
+                    var k = new WrapPanel(); k.Children.Add(Retry()); var rep = Button(Localization.T("Repair WinGet", "WinGet reparieren"), () => { var y = RepairWinget(); }); rep.Margin = new Thickness(8, 4, 0, 8); k.Children.Add(rep); p.Children.Add(k);
                 }
-                if (f == null && installiert == null) p.Children.Add(Leer(Sprache.T("Still checking what is already installed …", "Es wird noch geprüft, was schon installiert ist …")));
-                // Installierte stehen je Abschnitt hinten. Vorher gilt A bis Z, damit nur einmal umsortiert wird.
-                var allesGeprueft = (installiert != null || f != null) && (vorhandeneApps != null || ladefehler.ContainsKey("Windows-Apps"));
-                foreach (var g in programme)
+                if (f == null && installed == null) p.Children.Add(EmptyNote(Localization.T("Still checking what is already installed …", "Es wird noch geprüft, was schon installiert ist …")));
+                // Installed ones come last in each section. A to Z applies before that so that rows are only moved once.
+                var allChecked = (installed != null || f != null) && (presentApps != null || loadError.ContainsKey("Windows-Apps"));
+                foreach (var g in programs)
                 {
-                    var l = g.Value.Where(x => Passt(x[1], Eintrag.Text(x))).ToList(); if (l.Count == 0) continue;
-                    Button alle = null; var vc = l.Where(x => x[0].StartsWith("Microsoft.VCRedist") && !IstInstalliert(x)).ToList();
-                    if (vc.Count > 1) alle = Knopf(Sprache.T("Queue all Visual C++ runtimes", "Alle Visual-C++-Runtimes vormerken"), () => { foreach (var x in vc) Merke(PostenProgramm(x)); Erneuere(); });
-                    Gruppe(p, g.Key, l.Count, alle, i => { foreach (var teil in l.GroupBy(Eintrag.Abschnitt)) { if (i.Children.Count > 0) i.Children.Add(Strich()); i.Children.Add(Gitter(teil.OrderBy(x => allesGeprueft && IstInstalliert(x)).Select(x =>
+                    var l = g.Value.Where(x => Matches(x[1], AppEntry.Text(x))).ToList(); if (l.Count == 0) continue;
+                    Button all = null; var vc = l.Where(x => x[0].StartsWith("Microsoft.VCRedist") && !IsInstalled(x)).ToList();
+                    if (vc.Count > 1) all = Button(Localization.T("Queue all Visual C++ runtimes", "Alle Visual-C++-Runtimes vormerken"), () => { foreach (var x in vc) Remember(ItemApp(x)); Refresh(); });
+                    Group(p, g.Key, l.Count, all, i => { foreach (var part in l.GroupBy(AppEntry.Section)) { if (i.Children.Count > 0) i.Children.Add(Line()); i.Children.Add(MakeGrid(part.OrderBy(x => allChecked && IsInstalled(x)).Select(x =>
                     {
                         var k = "p:" + x[0];
-                        var fertig = IstInstalliert(x); UIElement da = null; if (fertig) { var t = Text(Sprache.T("Installed", "Installiert"), "Ak", true, "FsKlein"); t.Margin = new Thickness(8, 0, 0, 0); da = t; }
-                        // Bei Installiertem wäre die Version irreführend: Auf dem PC kann eine andere sein.
-                        var z = Zeile(Symbol(k, x[1]), x[1], Eintrag.Text(x) + (Direkt.Ist(x[0]) && !fertig ? ". " + Direkt.Stand(x[0]) : ""), 0, da);
-                        var c = Haken(k, x[1] + (fertig ? Sprache.T(", installed", ", installiert") : ""), z, () => PostenProgramm(x), () => { if (Eintrag.Zusatz(x) != null && Vorgemerkt(k)) { Entmerke(k); MerkeProgramm(x); Erneuere(); } }, true);
-                        var geprueft = (installiert != null || NurPruefungFehlt) && (Eintrag.Paket(x) == null || vorhandeneApps != null || ladefehler.ContainsKey("Windows-Apps"));
-                        c.IsEnabled = geprueft && !fertig; if (!c.IsEnabled) Graue(z); return (UIElement)c;
+                        var done = IsInstalled(x); UIElement present = null; if (done) { var t = Text(Localization.T("Installed", "Installiert"), "Accent", true, "FsSmall"); t.Margin = new Thickness(8, 0, 0, 0); present = t; }
+                        // For installed ones the version would be misleading: a different one can be on the PC.
+                        var z = Row(IconOf(k, x[1]), x[1], AppEntry.Text(x) + (DirectDownload.Is(x[0]) && !done ? ". " + DirectDownload.State(x[0]) : ""), 0, present);
+                        var c = CheckBox(k, x[1] + (done ? Localization.T(", installed", ", installiert") : ""), z, () => ItemApp(x), () => { if (AppEntry.Extra(x) != null && Queued(k)) { Unqueue(k); QueueApp(x); Refresh(); } }, true);
+                        var verified = (installed != null || OnlyCheckMissing) && (AppEntry.Package(x) == null || presentApps != null || loadError.ContainsKey("Windows-Apps"));
+                        c.IsEnabled = verified && !done; if (!c.IsEnabled) Gray(z); return (UIElement)c;
                     }))); } });
                 }
-            }, ProfilKnoepfe(programme.Keys));
+            }, ProfileButtons(programs.Keys));
         }
 
-        Button[] ProfilKnoepfe(IEnumerable<string> gruppen) { return new[] { AlleKlappen(gruppen), Knopf(Sprache.T("Load profile", "Profil laden"), () => { var x = ProfilLaden(); }), Knopf(Sprache.T("Import", "Importieren"), Importieren), Knopf(Sprache.T("Export", "Exportieren"), Exportieren) }; }
+        Button[] ProfileButtons(IEnumerable<string> groups) { return new[] { ToggleAll(groups), Button(Localization.T("Load profile", "Profil laden"), () => { var x = ProfileLoad(); }), Button(Localization.T("Import", "Importieren"), ImportFile), Button(Localization.T("Export", "Exportieren"), ExportFile) }; }
 
-        async Task ProfilLaden()
+        async Task ProfileLoad()
         {
-            var s = new StackPanel(); string wahl = null;
-            foreach (var p in profile)
+            var s = new StackPanel(); string choice = null;
+            foreach (var p in profiles)
             {
-                var q = p; var namen = q.Value.Select(NameVon).Where(x => x != null);
-                var b = new Button { Content = Zeile(null, Sprache.Name(q.Key), string.Join(", ", namen), 0), Style = (Style)FindResource("Option"), HorizontalContentAlignment = HorizontalAlignment.Left, Padding = new Thickness(14, 9, 14, 10), Margin = new Thickness(0, 0, 0, 8) };
-                AutomationProperties.SetName(b, Sprache.Name(q.Key)); b.Click += (o, e) => { wahl = q.Key; abbrechen(); }; s.Children.Add(b);
+                var q = p; var names = q.Value.Select(NameOf).Where(x => x != null);
+                var b = new Button { Content = Row(null, Localization.Name(q.Key), string.Join(", ", names), 0), Style = (Style)FindResource("Option"), HorizontalContentAlignment = HorizontalAlignment.Left, Padding = new Thickness(14, 9, 14, 10), Margin = new Thickness(0, 0, 0, 8) };
+                AutomationProperties.SetName(b, Localization.Name(q.Key)); b.Click += (o, e) => { choice = q.Key; cancel(); }; s.Children.Add(b);
             }
-            var frage = Frage(Sprache.T("Load profile", "Profil laden"), s, null); FokusAuf(s.Children[0]); await frage;
-            if (wahl != null) Vormerken(profile[wahl], Sprache.T("Profile “" + Sprache.Name(wahl) + "”", "Profil „" + Sprache.Name(wahl) + "“"));
+            var ask = Ask(Localization.T("Load profile", "Profil laden"), s, null); FocusOn(s.Children[0]); await ask;
+            if (choice != null) QueueUp(profiles[choice], Localization.T("Profile “" + Localization.Name(choice) + "”", "Profil „" + Localization.Name(choice) + "“"));
         }
-        string NameVon(string k)
+        string NameOf(string k)
         {
             var id = k.Substring(2);
-            if (k.StartsWith("t:")) return AlleTweaks.Where(t => t.id == id).Select(t => t.Name).FirstOrDefault();
-            if (k.StartsWith("p:")) return AlleProgramme.Where(p => p[0] == id).Select(p => p[1]).FirstOrDefault();
-            return k.StartsWith("a:") ? apps.Where(a => a[0] == id).Select(Eintrag.AppName).FirstOrDefault() : null;
+            if (k.StartsWith("t:")) return AllTweaks.Where(t => t.id == id).Select(t => t.Name).FirstOrDefault();
+            if (k.StartsWith("p:")) return AllApps.Where(p => p[0] == id).Select(p => p[1]).FirstOrDefault();
+            return k.StartsWith("a:") ? apps.Where(a => a[0] == id).Select(AppEntry.AppName).FirstOrDefault() : null;
         }
-        // Merkt nur vor, was noch fehlt. Unbekannte Einträge werden übergangen.
-        internal void Vormerken(IEnumerable<string> l, string quelle)
+        // Only queues what is still missing. Unknown entries are skipped.
+        internal void QueueUp(IEnumerable<string> l, string source)
         {
-            if ((installiert == null && !NurPruefungFehlt) || vorhandeneApps == null) { Melde(Sprache.T("Please wait a moment, the program list is still loading.", "Bitte warte kurz, die Programmliste wird noch geladen.")); return; }
-            int neu = 0, fremd = 0;
-            foreach (var k in l.Select(Direkt.Heutige).Distinct())
+            if ((installed == null && !OnlyCheckMissing) || presentApps == null) { Notify(Localization.T("Please wait a moment, the program list is still loading.", "Bitte warte kurz, die Programmliste wird noch geladen.")); return; }
+            int fresh = 0, foreign = 0;
+            foreach (var k in l.Select(DirectDownload.Current).Distinct())
             {
-                if (k == null || k.Length < 3 || NameVon(k) == null) { fremd++; continue; }
-                var id = k.Substring(2); Posten p = null;
-                if (k[0] == 't') { var t = AlleTweaks.First(x => x.id == id); if (!TweakKern.Aktiv(t)) p = PostenTweak(t); }
-                else if (k[0] == 'p') { var x = AlleProgramme.First(y => y[0] == id); if (!IstInstalliert(x)) p = PostenProgramm(x); }
-                else if (vorhandeneApps.Contains(id)) p = PostenApp(apps.First(x => x[0] == id));
-                if (p != null && !Vorgemerkt(p.K)) { Merke(p); neu++; }
+                if (k == null || k.Length < 3 || NameOf(k) == null) { foreign++; continue; }
+                var id = k.Substring(2); QueueItem p = null;
+                if (k[0] == 't') { var t = AllTweaks.First(x => x.id == id); if (!TweakCore.Active(t)) p = ItemTweak(t); }
+                else if (k[0] == 'p') { var x = AllApps.First(y => y[0] == id); if (!IsInstalled(x)) p = ItemApp(x); }
+                else if (presentApps.Contains(id)) p = ItemWindowsApp(apps.First(x => x[0] == id));
+                if (p != null && !Queued(p.K)) { Remember(p); fresh++; }
             }
-            Zeichne();
-            Melde(quelle + ": " + Zahl(neu) + Sprache.T(" queued.", " vorgemerkt.") + (fremd > 0 ? " " + Sprache.Anzahl(fremd, "unknown entry skipped.", "unknown entries skipped.", "unbekannter Eintrag übergangen.", "unbekannte Einträge übergangen.") : ""));
+            Draw();
+            Notify(source + ": " + Number(fresh) + Localization.T(" queued.", " vorgemerkt.") + (foreign > 0 ? " " + Localization.Total(foreign, "unknown entry skipped.", "unknown entries skipped.", "unbekannter Eintrag übergangen.", "unbekannte Einträge übergangen.") : ""));
         }
-        // Das Feld „programm“ wird nicht geprüft, damit auch Dateien unter dem früheren Namen gelten.
-        internal static List<string> LiesAuswahl(string json)
+        // The field "programm" is not checked so that files under the former name are valid too.
+        internal static List<string> ReadSelection(string json)
         {
-            var a = Json.Lies<Auswahl>(json);
+            var a = Json.Read<Selection>(json);
             if (a == null || a.auswahl == null) throw new InvalidDataException();
             return a.auswahl;
         }
-        void Importieren()
+        void ImportFile()
         {
-            var d = new OpenFileDialog { Filter = Sprache.T("Selection (*.json)|*.json", "Auswahl (*.json)|*.json"), Title = Sprache.T("Import selection", "Auswahl importieren") };
+            var d = new OpenFileDialog { Filter = Localization.T("Selection (*.json)|*.json", "Auswahl (*.json)|*.json"), Title = Localization.T("Import selection", "Auswahl importieren") };
             if (d.ShowDialog(this) != true) return;
             try
             {
                 if (new FileInfo(d.FileName).Length > 1000000) throw new InvalidDataException();
-                Vormerken(LiesAuswahl(File.ReadAllText(d.FileName, Encoding.UTF8)), Sprache.T("Import", "Import"));
+                QueueUp(ReadSelection(File.ReadAllText(d.FileName, Encoding.UTF8)), Localization.T("Import", "Import"));
             }
-            catch (Exception x) { Protokoll.Schreib("Import: " + x); Melde(Sprache.T("This file contains no readable selection.", "Diese Datei enthält keine lesbare Auswahl.")); }
+            catch (Exception x) { Log.Write("Import: " + x); Notify(Localization.T("This file contains no readable selection.", "Diese Datei enthält keine lesbare Auswahl.")); }
         }
-        internal List<string> Ausfuhr() { return auftrag.Where(p => p.Ausfuhr).Select(p => p.K).ToList(); }
-        void Exportieren()
+        internal List<string> Export() { return job.Where(p => p.Export).Select(p => p.K).ToList(); }
+        void ExportFile()
         {
-            var l = Ausfuhr();
-            if (l.Count == 0) { Melde(Sprache.T("Queue programs, tweaks, or apps first. They will then be saved.", "Merke zuerst Programme, Tweaks oder Apps vor. Sie werden dann gespeichert.")); return; }
-            var d = new SaveFileDialog { Filter = Sprache.T("Selection (*.json)|*.json", "Auswahl (*.json)|*.json"), FileName = Sprache.T("Selection ", "Auswahl ") + Zeit.Datum(DateTime.Now) + ".json", Title = Sprache.T("Export selection", "Auswahl exportieren") };
+            var l = Export();
+            if (l.Count == 0) { Notify(Localization.T("Queue programs, tweaks, or apps first. They will then be saved.", "Merke zuerst Programme, Tweaks oder Apps vor. Sie werden dann gespeichert.")); return; }
+            var d = new SaveFileDialog { Filter = Localization.T("Selection (*.json)|*.json", "Auswahl (*.json)|*.json"), FileName = Localization.T("Selection ", "Auswahl ") + Clock.Date(DateTime.Now) + ".json", Title = Localization.T("Export selection", "Auswahl exportieren") };
             if (d.ShowDialog(this) != true) return;
-            try { File.WriteAllText(d.FileName, Json.Schreib(new Auswahl { programm = Projekt.Name, version = 1, auswahl = l }), Encoding.UTF8); Melde(Sprache.Anzahl(l.Count, "entry saved.", "entries saved.", "Eintrag gespeichert.", "Einträge gespeichert.")); }
-            catch (Exception x) { Protokoll.Schreib("Export: " + x); Melde(Sprache.T("Saving failed: ", "Speichern fehlgeschlagen: ") + x.Message); }
+            try { File.WriteAllText(d.FileName, Json.Write(new Selection { programm = Project.Name, version = 1, auswahl = l }), Encoding.UTF8); Notify(Localization.Total(l.Count, "entry saved.", "entries saved.", "Eintrag gespeichert.", "Einträge gespeichert.")); }
+            catch (Exception x) { Log.Write("Export: " + x); Notify(Localization.T("Saving failed: ", "Speichern fehlgeschlagen: ") + x.Message); }
         }
 
-        void SeiteDeinstallieren()
+        void PageUninstall()
         {
-            Kopf(Seite("Deinstallieren"), Sprache.T("All programs on this PC. Check what you want to remove. You can find preinstalled apps under “Windows apps”.", "Alle Programme auf diesem PC. Hake an, was weg soll. Vorinstallierte Apps findest du unter „Windows-Apps“."));
-            HinweisWeg(Sprache.T("Checked programs are removed from this PC. To get one back, you have to install it again.", "Angehakte Programme werden von diesem PC entfernt. Zurück bekommst du sie nur, wenn du sie neu installierst."));
-            Suche(p =>
+            Header(Page("Deinstallieren"), Localization.T("All programs on this PC. Check what you want to remove. You can find preinstalled apps under “Windows apps”.", "Alle Programme auf diesem PC. Hake an, was weg soll. Vorinstallierte Apps findest du unter „Windows-Apps“."));
+            HintGone(Localization.T("Checked programs are removed from this PC. To get one back, you have to install it again.", "Angehakte Programme werden von diesem PC entfernt. Zurück bekommst du sie nur, wenn du sie neu installierst."));
+            Search(p =>
             {
-                if (!Zustand(p, "Deinstallieren", aufDemPc != null, Sprache.T("Reading installed programs …", "Installierte Programme werden gelesen …"))) return;
-                var l = Entfernbar().Where(y => Passt(y.Name, y.Version)).ToList(); if (l.Count == 0) return;
-                var i = Liste(p, 14);
+                if (!Status(p, "Deinstallieren", onThisPc != null, Localization.T("Reading installed programs …", "Installierte Programme werden gelesen …"))) return;
+                var l = Removable().Where(y => Matches(y.Name, y.Version)).ToList(); if (l.Count == 0) return;
+                var i = List(p, 14);
                 foreach (var y in l)
                 {
-                    var x = y; var v = Text(x.Fest ? Sprache.T("Can't be removed", "Nicht entfernbar") : x.Version ?? "", x.Fest ? "Leise" : "Ak", false, "FsKlein"); v.Margin = new Thickness(12, 0, 0, 0);
-                    var am = x.Datum == null ? null : x.Datum.Text;
-                    var z = Zeile(Symbol(x.Symbol ?? x.K, x.Name), x.Name, am, 0, v); var c = Haken(x.K, (x.Name + " " + x.Version).Trim() + (am == null ? "" : ", " + am), z, () => PostenEntfernen(x));
-                    if (x.Fest) { c.IsEnabled = false; Graue(z); } i.Children.Add(c);
+                    var x = y; var v = Text(x.Pinned ? Localization.T("Can't be removed", "Nicht entfernbar") : x.Version ?? "", x.Pinned ? "Muted" : "Accent", false, "FsSmall"); v.Margin = new Thickness(12, 0, 0, 0);
+                    var am = x.Date == null ? null : x.Date.Text;
+                    var z = Row(IconOf(x.IconImage ?? x.K, x.Name), x.Name, am, 0, v); var c = CheckBox(x.K, (x.Name + " " + x.Version).Trim() + (am == null ? "" : ", " + am), z, () => ItemRemove(x));
+                    if (x.Pinned) { c.IsEnabled = false; Gray(z); } i.Children.Add(c);
                 }
-            }, Sortierwahl());
+            }, SortChoice());
         }
-        // Neben dem Suchfeld. Nur die Liste wird neu gefüllt: Suche, Vorgemerktes und Fokus bleiben.
-        FrameworkElement Sortierwahl()
+        // Next to the search box. Only the list is filled anew: search, queued items and focus stay.
+        FrameworkElement SortChoice()
         {
-            var t = Text(Sprache.T("Sort by", "Sortieren"), "Leise", false, "FsKlein"); var s = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right }; s.Children.Add(t);
-            Func<string, string, bool, Seitenknopf> wahl = (text, name, neueste) =>
+            var t = Text(Localization.T("Sort by", "Sortieren"), "Muted", false, "FsSmall"); var s = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right }; s.Children.Add(t);
+            Func<string, string, bool, NavButton> choice = (text, name, latest) =>
             {
-                var k = new Seitenknopf { Content = text, Style = (Style)FindResource("Wahl"), Margin = new Thickness(8, 0, 0, 0), Offen = neuesteZuerst == neueste }; AutomationProperties.SetName(k, name); s.Children.Add(k); return k;
+                var k = new NavButton { Content = text, Style = (Style)FindResource("Choice"), Margin = new Thickness(8, 0, 0, 0), IsOpen = newestFirst == latest }; AutomationProperties.SetName(k, name); s.Children.Add(k); return k;
             };
-            var a = wahl(Sprache.T("Name", "Name"), Sprache.T("Sort by name", "Nach Name sortieren"), false); var n = wahl(Sprache.T("Newest first", "Neueste zuerst"), Sprache.T("Sort by date, newest first", "Nach Datum sortieren, neueste zuerst"), true);
-            Action<bool> stelle = neueste => { if (neuesteZuerst == neueste) return; neuesteZuerst = neueste; a.Offen = !neueste; n.Offen = neueste; Merker.Schreib(Einstellungen, "Reihenfolge", neueste ? "neueste" : "name"); FuelleErgebnisse(); };
-            a.Click += (o, e) => stelle(false); n.Click += (o, e) => stelle(true); return s;
+            var a = choice(Localization.T("Name", "Name"), Localization.T("Sort by name", "Nach Name sortieren"), false); var n = choice(Localization.T("Newest first", "Neueste zuerst"), Localization.T("Sort by date, newest first", "Nach Datum sortieren, neueste zuerst"), true);
+            Action<bool> place = latest => { if (newestFirst == latest) return; newestFirst = latest; a.IsOpen = !latest; n.IsOpen = latest; ValueStore.Write(Settings, "Reihenfolge", latest ? "neueste" : "name"); FillResults(); };
+            a.Click += (o, e) => place(false); n.Click += (o, e) => place(true); return s;
         }
 
-        void SeiteUpdates()
+        void PageUpdates()
         {
-            Kopf(Seite("Programm-Updates"), Sprache.T("New versions of programs that WinGet knows or that come from GitHub.", "Neue Versionen für Programme, die WinGet kennt oder die von GitHub kommen."));
-            if (!Zustand(inhalt, "Programm-Updates", updates != null, Sprache.T("Checking for updates …", "Es wird nach Updates gesucht …"))) return;
-            foreach (var g in updatesOffen.GroupBy(x => x.Grund.Message)) inhalt.Children.Add(Kasten(Sprache.T("Not checked on GitHub: ", "Auf GitHub nicht geprüft: ") + string.Join(", ", g.Select(x => x.Name)) + ".\n" + g.Key));
-            var neu = Knopf(Sprache.T("Check again", "Neu suchen"), () => LadeAlles(true));
-            if (updates.Count == 0) { neu.Margin = new Thickness(0, 0, 0, 12); neu.HorizontalAlignment = HorizontalAlignment.Left; inhalt.Children.Add(neu); inhalt.Children.Add(Leer(updatesOffen.Count > 0 ? Sprache.T("All other programs are up to date.", "Sonst sind alle Programme auf dem neuesten Stand.") : Sprache.T("All programs are up to date.", "Alle Programme sind auf dem neuesten Stand."))); return; }
+            Header(Page("Programm-Updates"), Localization.T("New versions of programs that WinGet knows or that come from GitHub.", "Neue Versionen für Programme, die WinGet kennt oder die von GitHub kommen."));
+            if (!Status(content, "Programm-Updates", updates != null, Localization.T("Checking for updates …", "Es wird nach Updates gesucht …"))) return;
+            foreach (var g in updatesPending.GroupBy(x => x.Reason.Message)) content.Children.Add(Box(Localization.T("Not checked on GitHub: ", "Auf GitHub nicht geprüft: ") + string.Join(", ", g.Select(x => x.Name)) + ".\n" + g.Key));
+            var fresh = Button(Localization.T("Check again", "Neu suchen"), () => LoadAll(true));
+            if (updates.Count == 0) { fresh.Margin = new Thickness(0, 0, 0, 12); fresh.HorizontalAlignment = HorizontalAlignment.Left; content.Children.Add(fresh); content.Children.Add(EmptyNote(updatesPending.Count > 0 ? Localization.T("All other programs are up to date.", "Sonst sind alle Programme auf dem neuesten Stand.") : Localization.T("All programs are up to date.", "Alle Programme sind auf dem neuesten Stand."))); return; }
             var k = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 12) };
-            var alle = Knopf(Sprache.T("Select all", "Alle auswählen"), () => { foreach (var u in updates) Merke(PostenUpdate(u)); Zeichne(); }, "Haupt"); alle.Margin = new Thickness(0); k.Children.Add(alle);
-            k.Children.Add(neu); inhalt.Children.Add(k);
-            var liste = Liste(inhalt);
+            var all = Button(Localization.T("Select all", "Alle auswählen"), () => { foreach (var u in updates) Remember(ItemUpdate(u)); Draw(); }, "Primary"); all.Margin = new Thickness(0); k.Children.Add(all);
+            k.Children.Add(fresh); content.Children.Add(k);
+            var list = List(content);
             foreach (var u in updates)
             {
-                var x = u; var v = Text(x.Alt + " → " + x.Neu, "Ak"); v.Margin = new Thickness(12, 0, 0, 0);
-                liste.Children.Add(Haken("v:" + x.Id, x.Name, Zeile(Symbol("p:" + x.Id, x.Name), x.Name, null, 0, v), () => PostenUpdate(x)));
+                var x = u; var v = Text(x.Old + " → " + x.New, "Accent"); v.Margin = new Thickness(12, 0, 0, 0);
+                list.Children.Add(CheckBox("v:" + x.Id, x.Name, Row(IconOf("p:" + x.Id, x.Name), x.Name, null, 0, v), () => ItemUpdate(x)));
             }
         }
 
-        void SeiteApps()
+        void PageWindowsApps()
         {
-            Kopf(Sprache.T("Remove Windows apps", "Windows-Apps entfernen"), Sprache.T("These apps came with Windows. Check what you want to remove.", "Diese Apps hat Windows mitgebracht. Hake an, was weg soll."));
-            HinweisWeg(Sprache.T("Checked apps are removed for all users. You can get them back from the Microsoft Store.", "Angehakte Apps werden für alle Benutzer entfernt. Über den Microsoft Store bekommst du sie zurück."));
-            Suche(p =>
+            Header(Localization.T("Remove Windows apps", "Windows-Apps entfernen"), Localization.T("These apps came with Windows. Check what you want to remove.", "Diese Apps hat Windows mitgebracht. Hake an, was weg soll."));
+            HintGone(Localization.T("Checked apps are removed for all users. You can get them back from the Microsoft Store.", "Angehakte Apps werden für alle Benutzer entfernt. Über den Microsoft Store bekommst du sie zurück."));
+            Search(p =>
             {
-                if (!Zustand(p, "Windows-Apps", vorhandeneApps != null, Sprache.T("Looking for installed apps …", "Vorhandene Apps werden gesucht …"))) return;
-                var l = apps.Where(a => vorhandeneApps.Contains(a[0]) && Passt(Eintrag.AppName(a), Eintrag.AppText(a))).ToList(); if (l.Count == 0) return;
-                var g = Gitter(l.Select(a => (UIElement)Haken("a:" + a[0], Eintrag.AppName(a), Zeile(Symbol("a:" + a[0], Eintrag.AppName(a)), Eintrag.AppName(a), Eintrag.AppText(a), 0), () => PostenApp(a), null, true))); Liste(p, 14).Children.Add(g);
+                if (!Status(p, "Windows-Apps", presentApps != null, Localization.T("Looking for installed apps …", "Vorhandene Apps werden gesucht …"))) return;
+                var l = apps.Where(a => presentApps.Contains(a[0]) && Matches(AppEntry.AppName(a), AppEntry.AppText(a))).ToList(); if (l.Count == 0) return;
+                var g = MakeGrid(l.Select(a => (UIElement)CheckBox("a:" + a[0], AppEntry.AppName(a), Row(IconOf("a:" + a[0], AppEntry.AppName(a)), AppEntry.AppName(a), AppEntry.AppText(a), 0), () => ItemWindowsApp(a), null, true))); List(p, 14).Children.Add(g);
             });
         }
 
-        void SeiteAutostart()
+        void PageStartup()
         {
-            Kopf(Seite("Autostart"), Sprache.T("What starts together with Windows. Programs you turn off stay installed and open normally.", "Was zusammen mit Windows startet. Ausgeschaltete Programme bleiben installiert und lassen sich normal öffnen."));
-            if (!Zustand(inhalt, "Autostart", autostartDa, Sprache.T("Reading startup entries …", "Autostart-Einträge werden gelesen …"))) return;
-            startNeu = null; var defekt = autostart.Where(e => e.Defekt).ToList(); Func<AutostartEintrag, bool> loescht = e => auftrag.Any(p => p.Loescht && p.K == "s:" + e.Schluessel);
-            if (defekt.Count > 0)
+            Header(Page("Autostart"), Localization.T("What starts together with Windows. Programs you turn off stay installed and open normally.", "Was zusammen mit Windows startet. Ausgeschaltete Programme bleiben installiert und lassen sich normal öffnen."));
+            if (!Status(content, "Autostart", startupReady, Localization.T("Reading startup entries …", "Autostart-Einträge werden gelesen …"))) return;
+            startRefresh = null; var broken = startup.Where(e => e.Broken).ToList(); Func<StartupEntry, bool> deletes = e => job.Any(p => p.Deletes && p.K == "s:" + e.Key);
+            if (broken.Count > 0)
             {
-                var alle = Knopf(Sprache.T("Clean up broken entries (" + defekt.Count + ")", "Defekte Einträge aufräumen (" + defekt.Count + ")"), () =>
+                var all = Button(Localization.T("Clean up broken entries (" + broken.Count + ")", "Defekte Einträge aufräumen (" + broken.Count + ")"), () =>
                 {
-                    foreach (var e in defekt.Where(e => !loescht(e))) { Entmerke("s:" + e.Schluessel); Merke(PostenLoeschen(e)); }
-                    Zeichne(); FokusAuf(popupAn);
+                    foreach (var e in broken.Where(e => !deletes(e))) { Unqueue("s:" + e.Key); Remember(ItemDelete(e)); }
+                    Draw(); FocusOn(popupOn);
                 });
-                alle.Margin = new Thickness(0, 0, 14, 0); startNeu = () => alle.IsEnabled = !defekt.All(loescht); startNeu();
-                var t = Text(Sprache.T("Only queues them. They are deleted when you apply it.", "Merkt sie nur vor. Gelöscht wird erst beim Anwenden."), "Leise", false, "FsKlein");
-                var d = new DockPanel { Margin = new Thickness(0, 0, 0, 12) }; d.Children.Add(alle); d.Children.Add(t); inhalt.Children.Add(d);
+                all.Margin = new Thickness(0, 0, 14, 0); startRefresh = () => all.IsEnabled = !broken.All(deletes); startRefresh();
+                var t = Text(Localization.T("Only queues them. They are deleted when you apply it.", "Merkt sie nur vor. Gelöscht wird erst beim Anwenden."), "Muted", false, "FsSmall");
+                var d = new DockPanel { Margin = new Thickness(0, 0, 0, 12) }; d.Children.Add(all); d.Children.Add(t); content.Children.Add(d);
             }
-            if (autostart.Count == 0) inhalt.Children.Add(Leer(Sprache.T("Nothing starts on its own.", "Es startet nichts von selbst.")));
-            else { var i = Liste(inhalt); foreach (var e in autostart.OrderBy(x => !x.Defekt)) i.Children.Add(Startzeile(e)); }
+            if (startup.Count == 0) content.Children.Add(EmptyNote(Localization.T("Nothing starts on its own.", "Es startet nichts von selbst.")));
+            else { var i = List(content); foreach (var e in startup.OrderBy(x => !x.Broken)) i.Children.Add(StartupRow(e)); }
         }
 
-        void SeiteTweaks()
+        void PageTweaks()
         {
-            Kopf(Seite("Tweaks"), Sprache.T("What you switch is queued first and only changed when you apply it.", "Was du umlegst, wird erst vorgemerkt und beim Anwenden geändert."));
-            Suche(p =>
+            Header(Page("Tweaks"), Localization.T("What you switch is queued first and only changed when you apply it.", "Was du umlegst, wird erst vorgemerkt und beim Anwenden geändert."));
+            Search(p =>
             {
                 foreach (var g in tweaks.Where(x => x.Key != "Windows Update"))
                 {
-                    var l = g.Value.Where(t => Passt(t.Name, t.Text)).ToList(); if (l.Count == 0) continue;
-                    Gruppe(p, g.Key, l.Count, null, i => { foreach (var x in l)
+                    var l = g.Value.Where(t => Matches(t.Name, t.Text)).ToList(); if (l.Count == 0) continue;
+                    Group(p, g.Key, l.Count, null, i => { foreach (var x in l)
                     {
-                        var t = x; var an = TweakKern.Aktiv(t); var platz = new Border();
-                        Action zeig = () => { platz.Child = offen.Contains(t.id) ? Kasten(TweakKern.Vorschau(t, !an)) : null; platz.Margin = platz.Child == null ? new Thickness(0) : new Thickness(0, 0, 0, Luft); };
-                        var b = new Aufklapper { Content = "Details", Style = (Style)FindResource("LinkKlapp"), IsChecked = offen.Contains(t.id), Margin = new Thickness(8, 0, 0, 0) }; b.Click += (o, e) => { if (b.IsChecked == true) offen.Add(t.id); else offen.Remove(t.id); zeig(); }; AutomationProperties.SetName(b, Sprache.T("Details about ", "Details zu ") + t.Name);
-                        i.Children.Add(Schaltzeile("t:" + t.id, an, null, t.Name, t.Text, t.risiko, () => PostenTweak(t), b)); i.Children.Add(platz); zeig();
+                        var t = x; var on = TweakCore.Active(t); var space = new Border();
+                        Action show = () => { space.Child = isOpen.Contains(t.id) ? Box(TweakCore.Preview(t, !on)) : null; space.Margin = space.Child == null ? new Thickness(0) : new Thickness(0, 0, 0, Spacing); };
+                        var b = new Disclosure { Content = "Details", Style = (Style)FindResource("LinkCollapse"), IsChecked = isOpen.Contains(t.id), Margin = new Thickness(8, 0, 0, 0) }; b.Click += (o, e) => { if (b.IsChecked == true) isOpen.Add(t.id); else isOpen.Remove(t.id); show(); }; AutomationProperties.SetName(b, Localization.T("Details about ", "Details zu ") + t.Name);
+                        i.Children.Add(SwitchRow("t:" + t.id, on, null, t.Name, t.Text, t.risk, () => ItemTweak(t), b)); i.Children.Add(space); show();
                     } });
                 }
-            }, ProfilKnoepfe(tweaks.Keys.Where(x => x != "Windows Update")));
+            }, ProfileButtons(tweaks.Keys.Where(x => x != "Windows Update")));
         }
 
         internal Tweak[] UpdateTweaks { get { return tweaks["Windows Update"]; } }
         static readonly Tweak UpdateStandard = new Tweak { id = "standard", name = new[] { "Default", "Standard" }, text = new[] { "Windows installs all updates as intended.", "Windows installiert alle Updates wie vorgesehen." } };
-        Tweak UpdateModus() { return UpdateTweaks.Reverse().FirstOrDefault(TweakKern.Aktiv) ?? UpdateStandard; }
-        void SeiteWindowsUpdate()
+        Tweak UpdateMode() { return UpdateTweaks.Reverse().FirstOrDefault(TweakCore.Active) ?? UpdateStandard; }
+        void PageWindowsUpdate()
         {
-            Kopf(Seite("Windows Update"), Sprache.T("Choose how your PC gets updates.", "Lege fest, wie dein PC Updates bekommt."));
-            var jetzt = UpdateModus().id; var vor = auftrag.FirstOrDefault(p => p.K.StartsWith("u:")); var wahl = vor == null ? jetzt : vor.K.Substring(2);
-            var liste = Liste(inhalt);
+            Header(Page("Windows Update"), Localization.T("Choose how your PC gets updates.", "Lege fest, wie dein PC Updates bekommt."));
+            var now = UpdateMode().id; var prepare = job.FirstOrDefault(p => p.K.StartsWith("u:")); var choice = prepare == null ? now : prepare.K.Substring(2);
+            var list = List(content);
             foreach (var t in new[] { UpdateStandard }.Concat(UpdateTweaks))
             {
-                var x = t; UIElement a = null; if (x.id == jetzt) { var s = Text(Sprache.T("Current", "Aktuell"), "Ak", true, "FsKlein"); s.Margin = new Thickness(12, 0, 0, 0); a = s; }
-                var r = new RadioButton { Style = (Style)FindResource("ZeileWahl"), GroupName = "update", IsChecked = x.id == wahl, Content = Zeile(null, x.Name, x.Text, x.risiko, a) };
-                AutomationProperties.SetName(r, x.Name); if (x.id == jetzt) AutomationProperties.SetItemStatus(r, Sprache.T("Current", "Aktuell"));
+                var x = t; UIElement a = null; if (x.id == now) { var s = Text(Localization.T("Current", "Aktuell"), "Accent", true, "FsSmall"); s.Margin = new Thickness(12, 0, 0, 0); a = s; }
+                var r = new RadioButton { Style = (Style)FindResource("RowChoice"), GroupName = "update", IsChecked = x.id == choice, Content = Row(null, x.Name, x.Text, x.risk, a) };
+                AutomationProperties.SetName(r, x.Name); if (x.id == now) AutomationProperties.SetItemStatus(r, Localization.T("Current", "Aktuell"));
                 r.Click += (o, e) =>
                 {
-                    auftrag.RemoveAll(p => p.K.StartsWith("u:"));
-                    if (x.id != jetzt) auftrag.Add(PostenModus(x, UpdateTweaks));
-                    ZeichneNav(); ZeichneUnten();
+                    job.RemoveAll(p => p.K.StartsWith("u:"));
+                    if (x.id != now) job.Add(ItemMode(x, UpdateTweaks));
+                    DrawNav(); DrawBottom();
                 };
-                liste.Children.Add(r);
+                list.Children.Add(r);
             }
         }
 
-        void SeiteWerkzeuge()
+        void PageTools()
         {
-            Kopf(Seite("Werkzeuge"), Sprache.T("Single actions that start right after you confirm.", "Einzelne Aktionen, die nach einer Rückfrage sofort starten."));
-            Suche(p =>
+            Header(Page("Werkzeuge"), Localization.T("Single actions that start right after you confirm.", "Einzelne Aktionen, die nach einer Rückfrage sofort starten."));
+            Search(p =>
             {
-                foreach (var g in werkzeuge)
+                foreach (var g in tools)
                 {
-                    var l = g.Value.Where(w => Passt(w.Name, w.Text)).ToList(); if (l.Count == 0) continue;
-                    Gruppe(p, g.Key, l.Count, null, i => { foreach (var x in l) { var w = x; var b = Knopf(w.Knopf, () => { var y = Starte(w); }); AutomationProperties.SetName(b, w.Name + ": " + w.Knopf); i.Children.Add(Karte(Zeile(null, w.Name, w.Text, w.risiko, b))); } });
+                    var l = g.Value.Where(w => Matches(w.Name, w.Text)).ToList(); if (l.Count == 0) continue;
+                    Group(p, g.Key, l.Count, null, i => { foreach (var x in l) { var w = x; var b = Button(w.Button, () => { var y = Start(w); }); AutomationProperties.SetName(b, w.Name + ": " + w.Button); i.Children.Add(Card(Row(null, w.Name, w.Text, w.risk, b))); } });
                 }
-            }, AlleKlappen(werkzeuge.Keys));
+            }, ToggleAll(tools.Keys));
         }
-        async Task Starte(Werkzeug w)
+        async Task Start(Tool w)
         {
-            if (w.starten != null)
+            if (w.launch != null)
             {
-                if (w.starten.StartsWith("shell:")) { Ausfuehrer.Oeffne(w.starten); return; } // Ordner von Windows, zum Beispiel „Drucker“
-                try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Ausfuehrer.System32(w.starten)) { UseShellExecute = true }); }
-                catch (System.ComponentModel.Win32Exception x) { Melde(Sprache.T("Could not be opened: ", "Ließ sich nicht öffnen: ") + x.Message); }
+                if (w.launch.StartsWith("shell:")) { Runner.Open(w.launch); return; } // Folders of Windows, for example "Printers"
+                try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Runner.System32(w.launch)) { UseShellExecute = true }); }
+                catch (System.ComponentModel.Win32Exception x) { Notify(Localization.T("Could not be opened: ", "Ließ sich nicht öffnen: ") + x.Message); }
                 return;
             }
-            if (w.id == "winget") await RepariereWinget(); else await Fuehre(new List<Posten> { PostenWerkzeug(w) }, true);
+            if (w.id == "winget") await RepairWinget(); else await Run(new List<QueueItem> { ItemTool(w) }, true);
         }
 
-        void SeiteAufraeumen()
+        void PageCleanup()
         {
-            Kopf(Seite("Aufräumen"), Sprache.T("Deleted items can't be brought back. Your own files and downloads stay untouched unless they are in the Recycle Bin.", "Gelöschtes lässt sich nicht zurückholen. Deine eigenen Dateien und Downloads bleiben unberührt, solange sie nicht im Papierkorb liegen."));
-            if (!Zustand(inhalt, "Aufräumen", muellFertig, Sprache.T("Measuring disk space …", "Der Speicherplatz wird gemessen …"))) return;
-            var l = muell.Where(m => m.Groesse > 0).ToList(); if (l.Count == 0) { inhalt.Children.Add(Leer(Sprache.T("There is nothing to clean up here.", "Hier gibt es nichts aufzuräumen."))); return; }
+            Header(Page("Aufräumen"), Localization.T("Deleted items can't be brought back. Your own files and downloads stay untouched unless they are in the Recycle Bin.", "Gelöschtes lässt sich nicht zurückholen. Deine eigenen Dateien und Downloads bleiben unberührt, solange sie nicht im Papierkorb liegen."));
+            if (!Status(content, "Aufräumen", junkReady, Localization.T("Measuring disk space …", "Der Speicherplatz wird gemessen …"))) return;
+            var l = junk.Where(m => m.Size > 0).ToList(); if (l.Count == 0) { content.Children.Add(EmptyNote(Localization.T("There is nothing to clean up here.", "Hier gibt es nichts aufzuräumen."))); return; }
             var s = Text("", "Text", true); s.Margin = new Thickness(0, 14, 0, 0); AutomationProperties.SetLiveSetting(s, AutomationLiveSetting.Polite);
-            Action summe = () => Zugang.Sag(s, Groesse(l.Where(m => Vorgemerkt("c:" + m.Id)).Sum(m => m.Groesse)) + Sprache.T(" selected", " ausgewählt"));
-            var liste = Liste(inhalt);
-            foreach (var x in l) { var m = x; var g = Text(Groesse(m.Groesse), "Ak"); g.Margin = new Thickness(12, 0, 0, 0); liste.Children.Add(Haken("c:" + m.Id, m.Name(), Zeile(null, m.Name(), m.Text(), m.Risiko, g), () => PostenMuell(m), summe)); }
-            summe(); inhalt.Children.Add(s);
+            Action hash = () => Accessibility.Say(s, Size(l.Where(m => Queued("c:" + m.Id)).Sum(m => m.Size)) + Localization.T(" selected", " ausgewählt"));
+            var list = List(content);
+            foreach (var x in l) { var m = x; var g = Text(Size(m.Size), "Accent"); g.Margin = new Thickness(12, 0, 0, 0); list.Children.Add(CheckBox("c:" + m.Id, m.Name(), Row(null, m.Name(), m.Text(), m.Risk, g), () => ItemJunk(m), hash)); }
+            hash(); content.Children.Add(s);
         }
 
-        void SeiteHardware()
+        void PageHardware()
         {
-            Kopf(Seite("Hardware"), Sprache.T("What is inside your PC and which driver is installed. The buttons open the manufacturer's site in your browser.", "Was in deinem PC steckt und welcher Treiber installiert ist. Die Knöpfe öffnen die Seite des Herstellers im Browser."));
-            Suche(p =>
+            Header(Page("Hardware"), Localization.T("What is inside your PC and which driver is installed. The buttons open the manufacturer's site in your browser.", "Was in deinem PC steckt und welcher Treiber installiert ist. Die Knöpfe öffnen die Seite des Herstellers im Browser."));
+            Search(p =>
             {
-                if (!Zustand(p, "Hardware", geraete != null, Sprache.T("Reading hardware …", "Hardware wird gelesen …"))) return;
-                foreach (var teil in new[] { true, false })
+                if (!Status(p, "Hardware", devices != null, Localization.T("Reading hardware …", "Hardware wird gelesen …"))) return;
+                foreach (var part in new[] { true, false })
                 {
-                    var l = geraete.Where(g => g.Fehlt == teil && Passt(g.Art(), g.Titel, g.Angaben())).ToList(); if (l.Count == 0) continue;
-                    var i = Abschnitt(p, teil ? Sprache.T("Without a driver", "Ohne Treiber") : Sprache.T("Detected devices", "Erkannte Geräte"));
+                    var l = devices.Where(g => g.Missing == part && Matches(g.Kind(), g.Title, g.Details())).ToList(); if (l.Count == 0) continue;
+                    var i = Section(p, part ? Localization.T("Without a driver", "Ohne Treiber") : Localization.T("Detected devices", "Erkannte Geräte"));
                     foreach (var x in l)
                     {
                         var g = x; Button b = null;
-                        if (g.Url != null) { b = Knopf(g.Fehlt ? Sprache.T("Search at Microsoft", "Bei Microsoft suchen") : (g.Laufwerk ? Sprache.T("Firmware from ", "Firmware bei ") : Sprache.T("Drivers from ", "Treiber bei ")) + g.Hersteller, () => Ausfuehrer.Oeffne(Sprache.Setze(g.Url))); AutomationProperties.SetName(b, b.Content + ", " + g.Titel); }
-                        var t = string.Join("\n", new[] { g.Art() + (g.Angaben() == "" ? "" : ", " + g.Angaben()), g.Treiber == null ? null : g.Treiber() }.Where(s => !string.IsNullOrEmpty(s)));
-                        i.Children.Add(Karte(Zeile(null, g.Titel, t, 0, g.Fehlt ? Marke(Sprache.T("Driver missing", "Treiber fehlt"), 1) : null, b)));
+                        if (g.Url != null) { b = Button(g.Missing ? Localization.T("Search at Microsoft", "Bei Microsoft suchen") : (g.Drive ? Localization.T("Firmware from ", "Firmware bei ") : Localization.T("Drivers from ", "Treiber bei ")) + g.Vendor, () => Runner.Open(Localization.Set(g.Url))); AutomationProperties.SetName(b, b.Content + ", " + g.Title); }
+                        var t = string.Join("\n", new[] { g.Kind() + (g.Details() == "" ? "" : ", " + g.Details()), g.Drivers == null ? null : g.Drivers() }.Where(s => !string.IsNullOrEmpty(s)));
+                        i.Children.Add(Card(Row(null, g.Title, t, 0, g.Missing ? Marker(Localization.T("Driver missing", "Treiber fehlt"), 1) : null, b)));
                     }
                 }
-            }, Knopf(Sprache.T("Copy all", "Alles kopieren"), () =>
+            }, Button(Localization.T("Copy all", "Alles kopieren"), () =>
             {
-                if (geraete == null) return;
-                try { Clipboard.SetText(string.Join(Environment.NewLine, geraete.Select(g => g.Art() + ": " + g.Titel + (g.Angaben() == "" ? "" : ", " + g.Angaben()) + (g.Treiber == null ? "" : ", " + g.Treiber())))); Melde(Sprache.T("All details copied.", "Alle Angaben sind kopiert.")); }
-                catch (System.Runtime.InteropServices.COMException) { Melde(Sprache.T("The clipboard is busy. Please try again.", "Die Zwischenablage ist gerade belegt. Versuch es noch einmal.")); }
+                if (devices == null) return;
+                try { Clipboard.SetText(string.Join(Environment.NewLine, devices.Select(g => g.Kind() + ": " + g.Title + (g.Details() == "" ? "" : ", " + g.Details()) + (g.Drivers == null ? "" : ", " + g.Drivers())))); Notify(Localization.T("All details copied.", "Alle Angaben sind kopiert.")); }
+                catch (System.Runtime.InteropServices.COMException) { Notify(Localization.T("The clipboard is busy. Please try again.", "Die Zwischenablage ist gerade belegt. Versuch es noch einmal.")); }
             }));
         }
 
-        void SeiteVerlauf()
+        void PageHistory()
         {
-            Kopf(Seite("Verlauf"), Sprache.T("Your previous values are backed up before every tweak. You can restore them here, and deleted startup entries and leftovers too.", "Vor jedem Tweak werden deine bisherigen Werte gesichert. Hier stellst du sie wieder her, auch gelöschte Autostart-Einträge und Reste."));
-            var l = Speicher.Verlauf(); if (l.Count == 0) { inhalt.Children.Add(Leer(Sprache.T("No changes yet.", "Noch keine Änderungen."))); return; }
-            var i = Liste(inhalt);
-            var gesehen = new HashSet<string>();
+            Header(Page("Verlauf"), Localization.T("Your previous values are backed up before every tweak. You can restore them here, and deleted startup entries and leftovers too.", "Vor jedem Tweak werden deine bisherigen Werte gesichert. Hier stellst du sie wieder her, auch gelöschte Autostart-Einträge und Reste."));
+            var l = BackupStore.History(); if (l.Count == 0) { content.Children.Add(EmptyNote(Localization.T("No changes yet.", "Noch keine Änderungen."))); return; }
+            var i = List(content);
+            var seen = new HashSet<string>();
             foreach (var x in l)
             {
-                var v = x; Button b = null; Func<Posten> zurueck = null;
-                if (v.Schluessel != null && gesehen.Add(v.Schluessel))
+                var v = x; Button b = null; Func<QueueItem> back = null;
+                if (v.Schluessel != null && seen.Add(v.Schluessel))
                 {
                     var id = v.Schluessel.Substring(2);
-                    if (v.Schluessel.StartsWith("t:")) { var t = AlleTweaks.FirstOrDefault(y => y.id == id); if (t != null && TweakKern.Aktiv(t)) zurueck = () => PostenTweak(t); }
-                    else if (v.Schluessel.StartsWith("l:")) { var s = Autostart.Gesichert(id); if (s != null) zurueck = () => PostenZurueck(id, s); }
-                    else if (v.Schluessel.StartsWith(Reste.Kenn)) { var s = Reste.Gesichert(id); if (s != null) zurueck = () => PostenRestZurueck(id, v.Name, s); }
-                    else { var a = autostart.FirstOrDefault(y => y.Schluessel == id); if (a != null && !a.An) zurueck = () => PostenAutostart(a); }
+                    if (v.Schluessel.StartsWith("t:")) { var t = AllTweaks.FirstOrDefault(y => y.id == id); if (t != null && TweakCore.Active(t)) back = () => ItemTweak(t); }
+                    else if (v.Schluessel.StartsWith("l:")) { var s = Startup.BackedUp(id); if (s != null) back = () => ItemUndo(id, s); }
+                    else if (v.Schluessel.StartsWith(Leftovers.Ident)) { var s = Leftovers.BackedUp(id); if (s != null) back = () => ItemRestoreLeftover(id, v.Name, s); }
+                    else { var a = startup.FirstOrDefault(y => y.Key == id); if (a != null && !a.On) back = () => ItemStartup(a); }
                 }
-                if (zurueck != null) { b = Knopf(Sprache.T("Undo", "Rückgängig"), () => { var y = Fuehre(new List<Posten> { zurueck() }, true); }); AutomationProperties.SetName(b, Sprache.T("Undo: " + v.Name, v.Name + " rückgängig machen")); }
-                i.Children.Add(Karte(Zeile(null, v.Name, v.Art + ", " + v.Zeit, 0, b)));
+                if (back != null) { b = Button(Localization.T("Undo", "Rückgängig"), () => { var y = Run(new List<QueueItem> { back() }, true); }); AutomationProperties.SetName(b, Localization.T("Undo: " + v.Name, v.Name + " rückgängig machen")); }
+                i.Children.Add(Card(Row(null, v.Name, v.Art + ", " + v.Zeit, 0, b)));
             }
         }
 
-        void SeiteWiederherstellung()
+        void PageRestore()
         {
-            Kopf(Seite("Wiederherstellung"), Sprache.T("A restore point remembers system files, settings, and installed programs. Your own files stay unchanged when you restore it.", "Ein Wiederherstellungspunkt merkt sich Systemdateien, Einstellungen und installierte Programme. Deine eigenen Dateien bleiben beim Laden unverändert."));
-            var k = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 12) }; inhalt.Children.Add(k);
-            if (!Wiederherstellung.SchutzAn)
+            Header(Page("Wiederherstellung"), Localization.T("A restore point remembers system files, settings, and installed programs. Your own files stay unchanged when you restore it.", "Ein Wiederherstellungspunkt merkt sich Systemdateien, Einstellungen und installierte Programme. Deine eigenen Dateien bleiben beim Laden unverändert."));
+            var k = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 12) }; content.Children.Add(k);
+            if (!RestorePoints.ProtectionOn)
             {
-                var an = Knopf(Sprache.T("Turn on system protection", "Systemschutz einschalten"), () => { var y = PunktArbeit(Sprache.T("Turn on system protection", "Systemschutz einschalten"), Sprache.T("Turning on system protection …", "Der Systemschutz wird eingeschaltet …"), Wiederherstellung.SchutzEinschalten); }, "Haupt"); an.Margin = new Thickness(0); k.Children.Add(an);
-                inhalt.Children.Add(Hinweis(Sprache.T("System protection is turned off, so Windows can't create new restore points.", "Der Systemschutz ist ausgeschaltet. Windows kann deshalb keine neuen Punkte anlegen.")));
+                var on = Button(Localization.T("Turn on system protection", "Systemschutz einschalten"), () => { var y = PointJob(Localization.T("Turn on system protection", "Systemschutz einschalten"), Localization.T("Turning on system protection …", "Der Systemschutz wird eingeschaltet …"), RestorePoints.EnableProtection); }, "Primary"); on.Margin = new Thickness(0); k.Children.Add(on);
+                content.Children.Add(Hint(Localization.T("System protection is turned off, so Windows can't create new restore points.", "Der Systemschutz ist ausgeschaltet. Windows kann deshalb keine neuen Punkte anlegen.")));
             }
-            else { var neu = Knopf(Sprache.T("Create restore point", "Punkt erstellen"), () => { var y = PunktErstellen(); }, "Haupt"); neu.Margin = new Thickness(0); k.Children.Add(neu); }
-            if (!Zustand(inhalt, "Wiederherstellung", punkte != null, Sprache.T("Reading restore points …", "Wiederherstellungspunkte werden gelesen …"))) return;
-            if (punkte.Count == 0) { inhalt.Children.Add(Leer(Sprache.T("There are no restore points yet.", "Es gibt noch keine Wiederherstellungspunkte."))); return; }
-            var i = Liste(inhalt);
-            foreach (var x in punkte)
+            else { var fresh = Button(Localization.T("Create restore point", "Punkt erstellen"), () => { var y = PointCreate(); }, "Primary"); fresh.Margin = new Thickness(0); k.Children.Add(fresh); }
+            if (!Status(content, "Wiederherstellung", points != null, Localization.T("Reading restore points …", "Wiederherstellungspunkte werden gelesen …"))) return;
+            if (points.Count == 0) { content.Children.Add(EmptyNote(Localization.T("There are no restore points yet.", "Es gibt noch keine Wiederherstellungspunkte."))); return; }
+            var i = List(content);
+            foreach (var x in points)
             {
-                var p = x; var zeit = Zeit.Voll(p.Zeitpunkt);
-                var laden = Knopf(Sprache.T("Restore", "Laden"), () => { var y = PunktLaden(p, zeit); }); AutomationProperties.SetName(laden, Sprache.T("Restore " + p.Name + " from " + zeit, p.Name + " vom " + zeit + " laden"));
-                var weg = Knopf(Sprache.T("Delete", "Löschen"), () => { var y = PunktLoeschen(p, zeit); }); AutomationProperties.SetName(weg, Sprache.T("Delete " + p.Name + " from " + zeit, p.Name + " vom " + zeit + " löschen"));
-                i.Children.Add(Karte(Zeile(null, p.Name, zeit, 0, laden, weg)));
+                var p = x; var time = Clock.Full(p.CreatedAt);
+                var doLoad = Button(Localization.T("Restore", "Laden"), () => { var y = PointLoad(p, time); }); AutomationProperties.SetName(doLoad, Localization.T("Restore " + p.Name + " from " + time, p.Name + " vom " + time + " laden"));
+                var gone = Button(Localization.T("Delete", "Löschen"), () => { var y = PointDelete(p, time); }); AutomationProperties.SetName(gone, Localization.T("Delete " + p.Name + " from " + time, p.Name + " vom " + time + " löschen"));
+                i.Children.Add(Card(Row(null, p.Name, time, 0, doLoad, gone)));
             }
         }
-        async Task PunktArbeit(string titel, string text, Action tu)
+        async Task PointJob(string title, string text, Action perform)
         {
-            var gut = await Warte(titel, text, z => tu()); LadeAlles();
-            if (gut) Melde(titel + Sprache.T(": done.", ": erledigt."));
+            var good = await Wait(title, text, z => perform()); LoadAll();
+            if (good) Notify(title + Localization.T(": done.", ": erledigt."));
         }
-        async Task PunktErstellen()
+        async Task PointCreate()
         {
-            var t = Feld(Sprache.T("My restore point", "Eigener Punkt"), Sprache.T("Restore point name", "Name des Punktes")); t.MaxLength = 100; t.Margin = new Thickness(0, 6, 0, 0);
-            var s = new StackPanel(); s.Children.Add(Text(Sprache.T("Name", "Name"))); s.Children.Add(t);
-            var frage = Frage(Sprache.T("Create a restore point", "Wiederherstellungspunkt erstellen"), s, Sprache.T("Create", "Erstellen")); t.SelectAll(); FokusAuf(t);
-            if (!await frage) return;
-            var n = t.Text.Trim(); if (n == "") n = Sprache.T("My restore point", "Eigener Punkt");
-            await PunktArbeit(Sprache.T("Create restore point", "Punkt erstellen"), Sprache.T("Creating the restore point …", "Der Wiederherstellungspunkt wird erstellt …"), () => Wiederherstellung.Erstelle(n));
+            var t = Field(Localization.T("My restore point", "Eigener Punkt"), Localization.T("Restore point name", "Name des Punktes")); t.MaxLength = 100; t.Margin = new Thickness(0, 6, 0, 0);
+            var s = new StackPanel(); s.Children.Add(Text(Localization.T("Name", "Name"))); s.Children.Add(t);
+            var ask = Ask(Localization.T("Create a restore point", "Wiederherstellungspunkt erstellen"), s, Localization.T("Create", "Erstellen")); t.SelectAll(); FocusOn(t);
+            if (!await ask) return;
+            var n = t.Text.Trim(); if (n == "") n = Localization.T("My restore point", "Eigener Punkt");
+            await PointJob(Localization.T("Create restore point", "Punkt erstellen"), Localization.T("Creating the restore point …", "Der Wiederherstellungspunkt wird erstellt …"), () => RestorePoints.Create(n));
         }
-        async Task PunktLoeschen(Punkt p, string zeit)
+        async Task PointDelete(RestorePoint p, string time)
         {
-            if (!await Frage(Sprache.T("Delete restore point?", "Wiederherstellungspunkt löschen?"), Text(Sprache.T("“" + p.Name + "” from " + zeit + " will be deleted permanently. This can't be undone.", "„" + p.Name + "“ vom " + zeit + " wird endgültig gelöscht. Das lässt sich nicht rückgängig machen.")), Sprache.T("Delete", "Löschen"))) return;
-            await PunktArbeit(Sprache.T("Delete restore point", "Punkt löschen"), Sprache.T("Deleting the restore point …", "Der Wiederherstellungspunkt wird gelöscht …"), () => Wiederherstellung.Loesche(p));
+            if (!await Ask(Localization.T("Delete restore point?", "Wiederherstellungspunkt löschen?"), Text(Localization.T("“" + p.Name + "” from " + time + " will be deleted permanently. This can't be undone.", "„" + p.Name + "“ vom " + time + " wird endgültig gelöscht. Das lässt sich nicht rückgängig machen.")), Localization.T("Delete", "Löschen"))) return;
+            await PointJob(Localization.T("Delete restore point", "Punkt löschen"), Localization.T("Deleting the restore point …", "Der Wiederherstellungspunkt wird gelöscht …"), () => RestorePoints.Delete(p));
         }
-        async Task PunktLaden(Punkt p, string zeit)
+        async Task PointLoad(RestorePoint p, string time)
         {
-            var s = new StackPanel(); s.Children.Add(Text(Sprache.T("Windows will be returned to the state of “" + p.Name + "” from " + zeit + ".", "Windows wird auf den Stand von „" + p.Name + "“ vom " + zeit + " zurückgesetzt.")));
-            s.Children.Add(Hinweis(Sprache.T("Your PC will restart for this. Save all open files first.", "Der PC startet dafür neu. Speichere vorher alle offenen Dateien.")));
-            s.Children.Add(Hinweis(Sprache.T("Programs, drivers, and tweaks added after that will be gone. Don't turn off your PC while this is running.", "Programme, Treiber und Tweaks, die danach dazukamen, sind dann wieder weg. Schalte den PC währenddessen nicht aus.")));
-            if (!await Frage(Sprache.T("Restore to this point?", "Wiederherstellungspunkt laden?"), s, Sprache.T("Restore and restart", "Laden und neu starten"))) return;
-            if (await Warte(Sprache.T("Restore", "Punkt laden"), Sprache.T("Preparing the restore …", "Die Wiederherstellung wird vorbereitet …"), z => Wiederherstellung.Lade(p))) Melde(Sprache.T("Your PC will restart in 15 seconds.", "Der PC startet in 15 Sekunden neu."));
+            var s = new StackPanel(); s.Children.Add(Text(Localization.T("Windows will be returned to the state of “" + p.Name + "” from " + time + ".", "Windows wird auf den Stand von „" + p.Name + "“ vom " + time + " zurückgesetzt.")));
+            s.Children.Add(Hint(Localization.T("Your PC will restart for this. Save all open files first.", "Der PC startet dafür neu. Speichere vorher alle offenen Dateien.")));
+            s.Children.Add(Hint(Localization.T("Programs, drivers, and tweaks added after that will be gone. Don't turn off your PC while this is running.", "Programme, Treiber und Tweaks, die danach dazukamen, sind dann wieder weg. Schalte den PC währenddessen nicht aus.")));
+            if (!await Ask(Localization.T("Restore to this point?", "Wiederherstellungspunkt laden?"), s, Localization.T("Restore and restart", "Laden und neu starten"))) return;
+            if (await Wait(Localization.T("Restore", "Punkt laden"), Localization.T("Preparing the restore …", "Die Wiederherstellung wird vorbereitet …"), z => RestorePoints.Load(p))) Notify(Localization.T("Your PC will restart in 15 seconds.", "Der PC startet in 15 Sekunden neu."));
         }
 
-        // ---------- Eigene Updates ----------
-        static bool SucheBeimStart { get { return Merker.Lies(Einstellungen, "UpdateSuche") != "aus"; } }
-        async Task SucheUpdate(bool melden)
+        // ---------- Own updates ----------
+        static bool SearchOnStart { get { return ValueStore.Read(Settings, "UpdateSuche") != "aus"; } }
+        async Task SearchUpdate(bool notify)
         {
-            if (sucht) return;
-            GitHub.Release gefunden = null; var fokus = FocusManager.GetFocusedElement(this) == suchen;
-            sucht = true; updateStand = () => Sprache.T("Checking for updates …", "Es wird nach Updates gesucht …"); ZeichneUnten(); if (seite == "Einstellungen") Zeichne();
-            try { neueVersion = gefunden = await Task.Run(() => Aktualisierung.Suche(melden)); var v = neueVersion == null ? null : Aktualisierung.LiesVersion(neueVersion.tag_name); updateStand = () => v == null ? Sprache.T("You have the latest version.", "Du hast die neueste Version.") : Sprache.T("Version " + v + " is available.", "Version " + v + " ist verfügbar."); geprueft = true; }
-            // Ein Fehler verdeckt kein Update, das schon bekannt ist.
-            catch (Exception x) { geprueft = false; neueVersion = neueVersion ?? Aktualisierung.Gemerkt(); Protokoll.Schreib(Sprache.T("Update check: ", "Update-Suche: ") + x); updateStand = () => x is InvalidOperationException ? x.Message : Sprache.T("The check failed: ", "Die Suche ist fehlgeschlagen: ") + x.Message; }
-            sucht = false; ZeichneUnten();
-            if (beschaeftigt) return;
-            if (seite == "Einstellungen" || (seite == "Übersicht" && neueVersion != null)) Zeichne();
-            // Der gesperrte Knopf hat den Fokus verloren. Er bekommt ihn zurück, wenn inzwischen nichts anderes ihn hat.
-            if (fokus) { var hier = FocusManager.GetFocusedElement(this); if (hier == null || hier == this || hier == suchen) suchen.Focus(); }
-            if (!melden) return;
-            // Über einem offenen Dialog, auch einem von Windows, erscheint nur die kurze Meldung.
-            if (gefunden == null || decke.Visibility == Visibility.Visible || ComponentDispatcher.IsThreadModal) Melde(updateStand());
-            else if (await FrageWechsel(gefunden, true)) await Wechsle(gefunden, true);
+            if (searching) return;
+            GitHub.Release found = null; var focus = FocusManager.GetFocusedElement(this) == searchFor;
+            searching = true; updateState = () => Localization.T("Checking for updates …", "Es wird nach Updates gesucht …"); DrawBottom(); if (page == "Einstellungen") Draw();
+            try { newVersion = found = await Task.Run(() => SelfUpdate.Search(notify)); var v = newVersion == null ? null : SelfUpdate.ReadVersion(newVersion.tag_name); updateState = () => v == null ? Localization.T("You have the latest version.", "Du hast die neueste Version.") : Localization.T("Version " + v + " is available.", "Version " + v + " ist verfügbar."); verified = true; }
+            // An error does not hide an update that is already known.
+            catch (Exception x) { verified = false; newVersion = newVersion ?? SelfUpdate.Remembered(); Log.Write(Localization.T("Update check: ", "Update-Suche: ") + x); updateState = () => x is InvalidOperationException ? x.Message : Localization.T("The check failed: ", "Die Suche ist fehlgeschlagen: ") + x.Message; }
+            searching = false; DrawBottom();
+            if (busy) return;
+            if (page == "Einstellungen" || (page == "Übersicht" && newVersion != null)) Draw();
+            // The disabled button has lost the focus. It gets it back if nothing else has it by now.
+            if (focus) { var here = FocusManager.GetFocusedElement(this); if (here == null || here == this || here == searchFor) searchFor.Focus(); }
+            if (!notify) return;
+            // Above an open dialog, one from Windows too, only the short message appears.
+            if (found == null || overlay.Visibility == Visibility.Visible || ComponentDispatcher.IsThreadModal) Notify(updateState());
+            else if (await AskSwitch(found, true)) await SwitchTo(found, true);
         }
-        // Update und ältere Version laufen über denselben Weg: frisch bei GitHub nachsehen, laden, Prüfsumme vergleichen, austauschen, neu starten.
-        // „gefragt“: Der Nutzer hat schon zugestimmt.
-        async Task Wechsle(GitHub.Release gewaehlt, bool gefragt = false)
+        // Update and older version take the same path: look at GitHub afresh, download, compare the checksum, swap, restart.
+        // "asked": the user has already agreed.
+        async Task SwitchTo(GitHub.Release chosen, bool asked = false)
         {
-            if (beschaeftigt) return; if (isoHalt != null) { Melde(Sprache.T("Please stop the Windows download first. You can continue it afterwards.", "Bitte halte zuerst den Windows-Download an. Danach kannst du ihn fortsetzen.")); return; }
-            var v = Aktualisierung.LiesVersion(gewaehlt.tag_name); var zurueck = v < laufend; GitHub.Release r = null;
-            if (!await Warte(zurueck ? Sprache.T("Switch version", "Version wechseln") : Sprache.T("Update", "Update"), Sprache.T("Getting version " + v + " from GitHub …", "Version " + v + " wird bei GitHub abgefragt …"), z => r = holeVersion(gewaehlt.tag_name))) return;
-            if (!gefragt && !await FrageWechsel(r, false)) return;
-            if (await Warte(zurueck ? Sprache.T("Switch version", "Version wechseln") : Sprache.T("Update", "Update"), Sprache.T("Downloading version " + v + " …", "Version " + v + " wird geladen …"), z => installiere(r, z))) Close();
+            if (busy) return; if (isoStop != null) { Notify(Localization.T("Please stop the Windows download first. You can continue it afterwards.", "Bitte halte zuerst den Windows-Download an. Danach kannst du ihn fortsetzen.")); return; }
+            var v = SelfUpdate.ReadVersion(chosen.tag_name); var back = v < current; GitHub.Release r = null;
+            if (!await Wait(back ? Localization.T("Switch version", "Version wechseln") : Localization.T("Update", "Update"), Localization.T("Getting version " + v + " from GitHub …", "Version " + v + " wird bei GitHub abgefragt …"), z => r = fetchVersion(chosen.tag_name))) return;
+            if (!asked && !await AskSwitch(r, false)) return;
+            if (await Wait(back ? Localization.T("Switch version", "Version wechseln") : Localization.T("Update", "Update"), Localization.T("Downloading version " + v + " …", "Version " + v + " wird geladen …"), z => install(r, z))) Close();
         }
-        // „gefunden“: Die Frage kommt direkt nach der Suche.
-        Task<bool> FrageWechsel(GitHub.Release r, bool gefunden)
+        // "found": the question comes right after the search.
+        Task<bool> AskSwitch(GitHub.Release r, bool found)
         {
-            var v = Aktualisierung.LiesVersion(r.tag_name); var zurueck = v < laufend; var s = new StackPanel();
-            if (gefunden) { var t = Text(Sprache.T("You are using version ", "Du benutzt Version ") + laufend + ".", "Text", true); t.Margin = new Thickness(0, 0, 0, 8); s.Children.Add(t); }
-            s.Children.Add(Text((zurueck ? Sprache.T("The older version", "Die ältere Version") : Sprache.T("The new version", "Die neue Version")) + Sprache.T(" is downloaded from GitHub, checked against its checksum, and replaces this file. The program then restarts.", " wird von GitHub geladen, mit der Prüfsumme verglichen und ersetzt diese Datei. Danach startet das Programm neu.")));
-            if (zurueck) s.Children.Add(Hinweis(Sprache.T("Newer features will be missing. You will still be offered the update, but it won't be installed on its own.", "Neuere Funktionen fehlen dann. Das Update wird dir weiter angeboten, aber nicht von selbst installiert.")));
-            if (auftrag.Count > 0) s.Children.Add(Hinweis(Zahl(auftrag.Count) + Sprache.T(" queued. The queue is lost when the program restarts.", " vorgemerkt. Der Auftrag geht beim Neustart verloren.")));
-            if (!string.IsNullOrWhiteSpace(r.body)) s.Children.Add(Kasten(r.body.Length > 1500 ? r.body.Substring(0, 1500) + " …" : r.body.Trim()));
-            if (gefunden) return Frage(Sprache.T("Version " + v + " is available", "Version " + v + " ist verfügbar"), s, Sprache.T("Install now", "Jetzt installieren"), Sprache.T("Later", "Später"));
-            return Frage(zurueck ? Sprache.T("Switch to version " + v + "?", "Zu Version " + v + " wechseln?") : Sprache.T("Update to version " + v + "?", "Auf Version " + v + " aktualisieren?"), s, zurueck ? Sprache.T("Switch", "Wechseln") : Sprache.T("Update", "Aktualisieren"));
+            var v = SelfUpdate.ReadVersion(r.tag_name); var back = v < current; var s = new StackPanel();
+            if (found) { var t = Text(Localization.T("You are using version ", "Du benutzt Version ") + current + ".", "Text", true); t.Margin = new Thickness(0, 0, 0, 8); s.Children.Add(t); }
+            s.Children.Add(Text((back ? Localization.T("The older version", "Die ältere Version") : Localization.T("The new version", "Die neue Version")) + Localization.T(" is downloaded from GitHub, checked against its checksum, and replaces this file. The program then restarts.", " wird von GitHub geladen, mit der Prüfsumme verglichen und ersetzt diese Datei. Danach startet das Programm neu.")));
+            if (back) s.Children.Add(Hint(Localization.T("Newer features will be missing. You will still be offered the update, but it won't be installed on its own.", "Neuere Funktionen fehlen dann. Das Update wird dir weiter angeboten, aber nicht von selbst installiert.")));
+            if (job.Count > 0) s.Children.Add(Hint(Number(job.Count) + Localization.T(" queued. The queue is lost when the program restarts.", " vorgemerkt. Der Auftrag geht beim Neustart verloren.")));
+            if (!string.IsNullOrWhiteSpace(r.body)) s.Children.Add(Box(r.body.Length > 1500 ? r.body.Substring(0, 1500) + " …" : r.body.Trim()));
+            if (found) return Ask(Localization.T("Version " + v + " is available", "Version " + v + " ist verfügbar"), s, Localization.T("Install now", "Jetzt installieren"), Localization.T("Later", "Später"));
+            return Ask(back ? Localization.T("Switch to version " + v + "?", "Zu Version " + v + " wechseln?") : Localization.T("Update to version " + v + "?", "Auf Version " + v + " aktualisieren?"), s, back ? Localization.T("Switch", "Wechseln") : Localization.T("Update", "Aktualisieren"));
         }
-        // Tests setzen erfundene Releases und eine andere laufende Version ein.
-        internal Func<List<GitHub.Release>> holeReleases = Aktualisierung.Alle;
-        internal Func<string, GitHub.Release> holeVersion = Aktualisierung.Hole;
-        internal Action<GitHub.Release, Action<string>> installiere = Aktualisierung.Installiere;
-        internal Version laufend = Aktualisierung.Jetzige;
-        async Task AeltereVersion()
+        // Tests put in invented releases and another running version.
+        internal Func<List<GitHub.Release>> fetchReleases = SelfUpdate.All;
+        internal Func<string, GitHub.Release> fetchVersion = SelfUpdate.Fetch;
+        internal Action<GitHub.Release, Action<string>> install = SelfUpdate.Install;
+        internal Version current = SelfUpdate.CurrentVersion;
+        async Task OlderVersion()
         {
-            List<GitHub.Release> l = null; var frueher = false;
-            if (!await Warte(Sprache.T("Older versions", "Ältere Versionen"), Sprache.T("Getting the versions from GitHub …", "Die Versionen werden von GitHub geholt …"), z => { var alle = holeReleases(); l = Aktualisierung.Aeltere(alle, laufend); frueher = Aktualisierung.GibtFruehere(alle); })) return;
-            var s = new StackPanel(); GitHub.Release wahl = null; Button erster = null;
-            if (l.Count == 0) s.Children.Add(Text(Sprache.T("There is no older version that can be downloaded with a checksum.", "Es gibt keine ältere Version, die sich mit Prüfsumme laden lässt.")));
-            else { var h = Hinweis(Sprache.T("Older versions don't have newer features. You are using version ", "Ältere Versionen kennen neuere Funktionen nicht. Du benutzt Version ") + laufend + "."); ((FrameworkElement)h).Margin = new Thickness(0, 0, 0, 12); s.Children.Add(h); }
+            List<GitHub.Release> l = null; var earlier = false;
+            if (!await Wait(Localization.T("Older versions", "Ältere Versionen"), Localization.T("Getting the versions from GitHub …", "Die Versionen werden von GitHub geholt …"), z => { var all = fetchReleases(); l = SelfUpdate.Older(all, current); earlier = SelfUpdate.EarlierExists(all); })) return;
+            var s = new StackPanel(); GitHub.Release choice = null; Button first = null;
+            if (l.Count == 0) s.Children.Add(Text(Localization.T("There is no older version that can be downloaded with a checksum.", "Es gibt keine ältere Version, die sich mit Prüfsumme laden lässt.")));
+            else { var h = Hint(Localization.T("Older versions don't have newer features. You are using version ", "Ältere Versionen kennen neuere Funktionen nicht. Du benutzt Version ") + current + "."); ((FrameworkElement)h).Margin = new Thickness(0, 0, 0, 12); s.Children.Add(h); }
             foreach (var x in l)
             {
-                var r = x; var name = "Version " + Aktualisierung.LiesVersion(r.tag_name); var d = Text(Aktualisierung.Datum(r), "Leise"); d.Margin = new Thickness(24, 0, 0, 0);
-                var b = new Button { Content = Zeile(null, name, null, 0, d), Style = (Style)FindResource("Option"), HorizontalContentAlignment = HorizontalAlignment.Stretch, Padding = new Thickness(14, 9, 14, 10), Margin = new Thickness(0, 0, 0, 8) };
-                AutomationProperties.SetName(b, name + Sprache.T(" from ", " vom ") + Aktualisierung.Datum(r)); b.Click += (o, e) => { wahl = r; abbrechen(); }; s.Children.Add(b);
-                erster = erster ?? b;
+                var r = x; var name = "Version " + SelfUpdate.ReadVersion(r.tag_name); var d = Text(SelfUpdate.Date(r), "Muted"); d.Margin = new Thickness(24, 0, 0, 0);
+                var b = new Button { Content = Row(null, name, null, 0, d), Style = (Style)FindResource("Option"), HorizontalContentAlignment = HorizontalAlignment.Stretch, Padding = new Thickness(14, 9, 14, 10), Margin = new Thickness(0, 0, 0, 8) };
+                AutomationProperties.SetName(b, name + Localization.T(" from ", " vom ") + SelfUpdate.Date(r)); b.Click += (o, e) => { choice = r; cancel(); }; s.Children.Add(b);
+                first = first ?? b;
             }
-            if (Lage.Art == Laufart.Portabel) s.Children.Add(Hinweis(Sprache.T("Only versions from " + Aktualisierung.ErstePortable + " are listed here. Earlier ones don't know the portable version and would save their data on this PC.",
-                "Hier stehen nur Versionen ab " + Aktualisierung.ErstePortable + ". Frühere kennen die portable Art nicht und würden ihre Daten auf diesem PC ablegen.")));
-            else if (frueher) s.Children.Add(Hinweis(Sprache.T("Versions before " + Aktualisierung.Erste + " were released under the old name “" + Projekt.FrueherName + "”. You can only download them manually from GitHub.",
-                "Versionen vor " + Aktualisierung.Erste + " sind noch unter dem alten Namen „" + Projekt.FrueherName + "“ erschienen. Du kannst sie nur von Hand über GitHub laden.")));
-            var frage = Frage(Sprache.T("Older version", "Ältere Version"), s, null, l.Count == 0 ? Sprache.T("Close", "Schließen") : Sprache.T("Cancel", "Abbrechen")); if (erster != null) FokusAuf(erster);
-            await frage;
-            if (wahl != null) await Wechsle(wahl);
+            if (AppLocation.Kind == RunMode.Portable) s.Children.Add(Hint(Localization.T("Only versions from " + SelfUpdate.FirstPortable + " are listed here. Earlier ones don't know the portable version and would save their data on this PC.",
+                "Hier stehen nur Versionen ab " + SelfUpdate.FirstPortable + ". Frühere kennen die portable Art nicht und würden ihre Daten auf diesem PC ablegen.")));
+            else if (earlier) s.Children.Add(Hint(Localization.T("Versions before " + SelfUpdate.First + " were released under the old name “" + Project.FormerName + "”. You can only download them manually from GitHub.",
+                "Versionen vor " + SelfUpdate.First + " sind noch unter dem alten Namen „" + Project.FormerName + "“ erschienen. Du kannst sie nur von Hand über GitHub laden.")));
+            var ask = Ask(Localization.T("Older version", "Ältere Version"), s, null, l.Count == 0 ? Localization.T("Close", "Schließen") : Localization.T("Cancel", "Abbrechen")); if (first != null) FocusOn(first);
+            await ask;
+            if (choice != null) await SwitchTo(choice);
         }
 
-        void SeiteEinstellungen()
+        void PageSettings()
         {
-            Kopf(Seite("Einstellungen"), Sprache.T("Applies right away and stays saved after you close the program.", "Gilt sofort und bleibt nach dem Schließen gespeichert."));
-            Func<string, string, string, bool, FrameworkElement, Action, RadioButton> wahl = (gruppe, n, t, an, sym, tu) =>
+            Header(Page("Einstellungen"), Localization.T("Applies right away and stays saved after you close the program.", "Gilt sofort und bleibt nach dem Schließen gespeichert."));
+            Func<string, string, string, bool, FrameworkElement, Action, RadioButton> choice = (group, n, t, on, sym, perform) =>
             {
-                var r = new RadioButton { Style = (Style)FindResource("ZeileWahl"), GroupName = gruppe, IsChecked = an, Content = Zeile(sym, n, t, 0) };
-                AutomationProperties.SetName(r, n); if (t != null) AutomationProperties.SetHelpText(r, t); r.Click += (o, e) => tu(); return r;
+                var r = new RadioButton { Style = (Style)FindResource("RowChoice"), GroupName = group, IsChecked = on, Content = Row(sym, n, t, 0) };
+                AutomationProperties.SetName(r, n); if (t != null) AutomationProperties.SetHelpText(r, t); r.Click += (o, e) => perform(); return r;
             };
-            // Beide Sprachen stehen immer in ihrer eigenen Sprache da, damit jeder zurückfindet.
-            Func<string, UIElement> dazu = s => { var t = Leer(s); ((FrameworkElement)t).Margin = new Thickness(6, 0, 6, 9); return t; };
-            Abschnitt(inhalt, "Language / Sprache").Children.Add(Gitter(new UIElement[] { wahl("sprache", "English", null, !Sprache.Deutsch, null, () => Sprich(false, true)), wahl("sprache", "Deutsch", null, Sprache.Deutsch, null, () => Sprich(true, true)) }));
-            var system = Zugang.Systemfarben() != null;
-            var i = Abschnitt(inhalt, Sprache.T("Accent color", "Akzentfarbe"));
-            if (system) i.Children.Add(dazu(Sprache.T("Comes from the contrast theme in Windows.", "Kommt vom Kontrastdesign in Windows.")));
-            else i.Children.Add(Gitter(Akzente.Select(a =>
+            // Both languages are always written in their own language so that everybody finds the way back.
+            Func<string, UIElement> add = s => { var t = EmptyNote(s); ((FrameworkElement)t).Margin = new Thickness(6, 0, 6, 9); return t; };
+            Section(content, "Language / Sprache").Children.Add(MakeGrid(new UIElement[] { choice("language", "English", null, !Localization.German, null, () => Speak(false, true)), choice("language", "Deutsch", null, Localization.German, null, () => Speak(true, true)) }));
+            var system = Accessibility.SystemPalette() != null;
+            var i = Section(content, Localization.T("Accent color", "Akzentfarbe"));
+            if (system) i.Children.Add(add(Localization.T("Comes from the contrast theme in Windows.", "Kommt vom Kontrastdesign in Windows.")));
+            else i.Children.Add(MakeGrid(Accents.Select(a =>
             {
-                var k = a.Key; var f = new Ellipse { Width = 18, Height = 18, Fill = new SolidColorBrush(C(kontrast ? KontrastAkzente[k] : a.Value[0])), Margin = new Thickness(0, 0, 10, 0) };
-                return (UIElement)wahl("akzent", Sprache.T(a.Value[1], a.Value[2]), null, akzent == k, f, () => Stelle(k, true));
+                var k = a.Key; var f = new Ellipse { Width = 18, Height = 18, Fill = new SolidColorBrush(C(contrast ? ContrastAccents[k] : a.Value[0])), Margin = new Thickness(0, 0, 10, 0) };
+                return (UIElement)choice("accent", Localization.T(a.Value[1], a.Value[2]), null, accent == k, f, () => Place(k, true));
             })));
-            Groessenwahl(wahl, dazu); Zugangswahl();
-            i = Abschnitt(inhalt, Sprache.T("Updates", "Updates"));
-            var knopf = neueVersion != null ? Knopf(Sprache.T("Update now", "Jetzt aktualisieren"), () => { var y = Wechsle(neueVersion); }, "Haupt") : Knopf(Sprache.T("Check for updates", "Nach Updates suchen"), () => { var y = SucheUpdate(true); });
-            i.Children.Add(Karte(Zeile(null, "Version " + laufend, updateStand != null ? updateStand() : Sprache.T("New versions come from GitHub.", "Neue Versionen kommen von GitHub."), 0, knopf)));
-            var auto = new CheckBox { Style = (Style)FindResource("Schalter"), IsChecked = SucheBeimStart }; AutomationProperties.SetName(auto, Sprache.T("Check for updates at startup", "Beim Start nach Updates suchen"));
-            auto.Click += (o, e) => Merker.Schreib(Einstellungen, "UpdateSuche", auto.IsChecked == true ? "an" : "aus");
-            i.Children.Add(Karte(Zeile(null, Sprache.T("Check for updates at startup", "Beim Start nach Updates suchen"), Sprache.T("Only asks GitHub for the latest version.", "Fragt nur die neueste Version bei GitHub ab."), 0, auto)));
-            var ordner = Knopf(Sprache.T("Open folder", "Ordner öffnen"), () => oeffne(Lage.Ordner)); AutomationProperties.SetName(ordner, Sprache.T("Open the program folder", "Programmordner öffnen"));
-            i = Abschnitt(inhalt, Sprache.T("About this copy", "Diese Kopie"));
-            i.Children.Add(Karte(Zeile(null, Lage.ArtName, Lage.ArtText, 0, ordner)));
-            i.Children.Add(Karte(Zeile(null, Sprache.T("Where the data is stored", "Wo die Daten liegen"), Lage.DatenText, 0)));
-            inhalt.Children.Add(Hinweis(Sprache.T("WUT is a private project and is not affiliated with Microsoft. Windows is a trademark of Microsoft.", "WUT ist ein privates Projekt und gehört nicht zu Microsoft. Windows ist eine Marke von Microsoft.")));
-            var protokolle = Knopf(Sprache.T("Open folder", "Ordner öffnen"), () => { Directory.CreateDirectory(Protokoll.Ordner); Ausfuehrer.Oeffne(Protokoll.Ordner); }); AutomationProperties.SetName(protokolle, Sprache.T("Open the logs folder", "Protokollordner öffnen"));
-            Abschnitt(inhalt, Sprache.T("Logs", "Protokolle")).Children.Add(Karte(Zeile(null, Sprache.T("Logs", "Protokolle"), Protokoll.Ordner, 0, protokolle), true));
+            SizeChoice(choice, add); AccessibilityChoice();
+            i = Section(content, Localization.T("Updates", "Updates"));
+            var button = newVersion != null ? Button(Localization.T("Update now", "Jetzt aktualisieren"), () => { var y = SwitchTo(newVersion); }, "Primary") : Button(Localization.T("Check for updates", "Nach Updates suchen"), () => { var y = SearchUpdate(true); });
+            i.Children.Add(Card(Row(null, "Version " + current, updateState != null ? updateState() : Localization.T("New versions come from GitHub.", "Neue Versionen kommen von GitHub."), 0, button)));
+            var auto = new CheckBox { Style = (Style)FindResource("Switch"), IsChecked = SearchOnStart }; AutomationProperties.SetName(auto, Localization.T("Check for updates at startup", "Beim Start nach Updates suchen"));
+            auto.Click += (o, e) => ValueStore.Write(Settings, "UpdateSuche", auto.IsChecked == true ? "an" : "aus");
+            i.Children.Add(Card(Row(null, Localization.T("Check for updates at startup", "Beim Start nach Updates suchen"), Localization.T("Only asks GitHub for the latest version.", "Fragt nur die neueste Version bei GitHub ab."), 0, auto)));
+            var folder = Button(Localization.T("Open folder", "Ordner öffnen"), () => openPage(AppLocation.Folder)); AutomationProperties.SetName(folder, Localization.T("Open the program folder", "Programmordner öffnen"));
+            i = Section(content, Localization.T("About this copy", "Diese Kopie"));
+            i.Children.Add(Card(Row(null, AppLocation.KindName, AppLocation.KindText, 0, folder)));
+            i.Children.Add(Card(Row(null, Localization.T("Where the data is stored", "Wo die Daten liegen"), AppLocation.DataText, 0)));
+            content.Children.Add(Hint(Localization.T("WUT is a private project and is not affiliated with Microsoft. Windows is a trademark of Microsoft.", "WUT ist ein privates Projekt und gehört nicht zu Microsoft. Windows ist eine Marke von Microsoft.")));
+            var protocols = Button(Localization.T("Open folder", "Ordner öffnen"), () => { Directory.CreateDirectory(Log.Folder); Runner.Open(Log.Folder); }); AutomationProperties.SetName(protocols, Localization.T("Open the logs folder", "Protokollordner öffnen"));
+            Section(content, Localization.T("Logs", "Protokolle")).Children.Add(Card(Row(null, Localization.T("Logs", "Protokolle"), Log.Folder, 0, protocols), true));
         }
     }
 }

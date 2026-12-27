@@ -1,4 +1,4 @@
-// Welche Art von WUT läuft (installiert, portabel, einzelne Datei) und wo ihre Daten liegen.
+// Which kind of WUT is running (installed, portable, single file) and where its data is.
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -12,62 +12,62 @@ using Microsoft.Win32;
 
 namespace WinUtilityTools
 {
-    public enum Laufart { Einzeln, Installiert, Portabel }
+    public enum RunMode { Standalone, Installed, Portable }
 
-    public static class Lage
+    public static class AppLocation
     {
-        // Liegt diese Datei neben der .exe, ist WUT portabel und legt alles Eigene in den Ordner daneben.
-        public const string Marke = "WinUtilityTools.portable", DatenName = "WUT-Data";
-        internal static string Exe = Assembly.GetExecutingAssembly().Location; // Tests setzen hier und unten nachgestellte Orte ein.
-        internal static Func<string> Pc = () => Registrierung.Lies(@"HKLM\SOFTWARE\Microsoft\Cryptography", "MachineGuid") as string + "|" + System.Security.Principal.WindowsIdentity.GetCurrent().User.Value;
-        public static string Ordner { get { return Path.GetDirectoryName(Exe); } }
+        // If this file is next to the .exe, WUT is portable and puts everything of its own into the folder next to it.
+        public const string Marker = "WinUtilityTools.portable", DataName = "WUT-Data";
+        internal static string Exe = Assembly.GetExecutingAssembly().Location; // Tests put simulated places in here and below.
+        internal static Func<string> Pc = () => RegistryAccess.Read(@"HKLM\SOFTWARE\Microsoft\Cryptography", "MachineGuid") as string + "|" + System.Security.Principal.WindowsIdentity.GetCurrent().User.Value;
+        public static string Folder { get { return Path.GetDirectoryName(Exe); } }
 
-        public static Laufart Art { get; internal set; }
-        // Daten: Protokolle und Symbole. JePc: was zum Rückgängigmachen dient und deshalb nur auf dem PC gilt, auf dem es entstand.
-        public static string Daten { get; internal set; }
-        public static string JePc { get; internal set; }
+        public static RunMode Kind { get; internal set; }
+        // Data: logs and icons. PerPc: what serves undoing and therefore only applies on the PC on which it was made.
+        public static string Data { get; internal set; }
+        public static string PerPc { get; internal set; }
         public static string Temp { get; internal set; }
-        static Lage() { Daten = JePc = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), Projekt.Name); Temp = Path.GetTempPath(); }
+        static AppLocation() { Data = PerPc = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), Project.Name); Temp = Path.GetTempPath(); }
 
-        // Einmal ganz am Anfang, vor dem ersten Lesen von Einstellungen.
-        public static void Bestimme()
+        // Once at the very beginning, before settings are read for the first time.
+        public static void Determine()
         {
-            if (!File.Exists(Path.Combine(Ordner, Marke))) { Art = Installation.Ist(Ordner) ? Laufart.Installiert : Laufart.Einzeln; return; }
-            Art = Laufart.Portabel; Daten = Path.Combine(Ordner, DatenName); JePc = Path.Combine(Daten, "PCs", Kennung(Pc())); Temp = Path.Combine(Daten, "Temp");
-            Fenster.Einstellungen = Merker.Vor + Path.Combine(Daten, "Settings"); Speicher.Basis = Merker.Vor + Path.Combine(JePc, "Backups"); Autostart.Ablage = Path.Combine(JePc, "Startup");
+            if (!File.Exists(Path.Combine(Folder, Marker))) { Kind = Installation.Is(Folder) ? RunMode.Installed : RunMode.Standalone; return; }
+            Kind = RunMode.Portable; Data = Path.Combine(Folder, DataName); PerPc = Path.Combine(Data, "PCs", Identifier(Pc())); Temp = Path.Combine(Data, "Temp");
+            MainWindow.Settings = ValueStore.Prepare + Path.Combine(Data, "Settings"); BackupStore.BaseDir = ValueStore.Prepare + Path.Combine(PerPc, "Backups"); Startup.Storage = Path.Combine(PerPc, "Startup");
         }
 
-        // Aus Windows-Kennung und Konto wird eine Prüfsumme. Daraus lässt sich beides nicht zurückrechnen.
-        public static string Kennung(string pc)
+        // A checksum is made from the Windows identifier and the account. Neither can be calculated back from it.
+        public static string Identifier(string pc)
         {
             using (var s = System.Security.Cryptography.SHA256.Create()) return BitConverter.ToString(s.ComputeHash(Encoding.UTF8.GetBytes("WUT|" + pc))).Replace("-", "").Substring(0, 32).ToLowerInvariant();
         }
 
-        // Nur für die portable Art: null, wenn sich im eigenen Ordner schreiben lässt, sonst der Grund. Räumt auch Reste eines Absturzes weg.
-        public static string Gesperrt()
+        // Only for the portable kind: null if its own folder is writable, otherwise the reason. Also cleans up remains of a crash.
+        public static string Locked()
         {
             try
             {
-                foreach (var o in new[] { Daten, Temp }) { Directory.CreateDirectory(o); var p = Path.Combine(o, Guid.NewGuid().ToString("N") + ".tmp"); File.WriteAllText(p, "WUT"); File.Delete(p); }
+                foreach (var o in new[] { Data, Temp }) { Directory.CreateDirectory(o); var p = Path.Combine(o, Guid.NewGuid().ToString("N") + ".tmp"); File.WriteAllText(p, "WUT"); File.Delete(p); }
                 foreach (var d in Directory.GetFiles(Temp, "wut-*")) File.Delete(d);
                 return null;
             }
             catch (IOException x) { return x.Message; }
             catch (UnauthorizedAccessException x) { return x.Message; }
         }
-        public static string GesperrtText(string grund)
+        public static string LockedText(string reason)
         {
-            return Sprache.T("This portable version of WUT keeps its settings next to the program, but it can't write to this folder:\n\n" + Ordner + "\n\nIt may be on a write-protected drive or a disc. Copy the whole folder to a place where you can save files, then start WUT there.\n\nMessage from Windows: " + grund,
-                "Diese portable Version von WUT speichert ihre Einstellungen neben dem Programm, kann in diesem Ordner aber nicht schreiben:\n\n" + Ordner + "\n\nVielleicht liegt er auf einem schreibgeschützten Datenträger. Kopiere den ganzen Ordner an einen Ort, an dem du speichern kannst, und starte WUT dort.\n\nMeldung von Windows: " + grund);
+            return Localization.T("This portable version of WUT keeps its settings next to the program, but it can't write to this folder:\n\n" + Folder + "\n\nIt may be on a write-protected drive or a disc. Copy the whole folder to a place where you can save files, then start WUT there.\n\nMessage from Windows: " + reason,
+                "Diese portable Version von WUT speichert ihre Einstellungen neben dem Programm, kann in diesem Ordner aber nicht schreiben:\n\n" + Folder + "\n\nVielleicht liegt er auf einem schreibgeschützten Datenträger. Kopiere den ganzen Ordner an einen Ort, an dem du speichern kannst, und starte WUT dort.\n\nMeldung von Windows: " + reason);
         }
 
-        // ---------- Platz für Zwischendateien ----------
-        internal static string ErsatzBasis = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Temp"); // Tests setzen hier einen eigenen Ordner ein.
+        // ---------- Space for temporary files ----------
+        internal static string FallbackBase = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Temp"); // Tests put a folder of their own in here.
 
-        // Lässt sich in Temp eine Datei anlegen, deren Name „platz“ Zeichen hat? Fehlt der Ordner, entsteht er neu. WinGet scheitert ab 260 Zeichen im ganzen Pfad.
-        internal static bool TempTaugt(int platz)
+        // Can a file whose name has "space" characters be created in Temp? If the folder is missing, it is created anew. WinGet fails from 260 characters in the whole path on.
+        internal static bool TempUsable(int space)
         {
-            if (Temp.TrimEnd('\\').Length + 1 + platz >= 260) return false;
+            if (Temp.TrimEnd('\\').Length + 1 + space >= 260) return false;
             try
             {
                 Directory.CreateDirectory(Temp);
@@ -76,119 +76,119 @@ namespace WinUtilityTools
             catch (IOException) { return false; }
             catch (UnauthorizedAccessException) { return false; }
         }
-        // Ein neuer Ordner mit einmaligem Namen, in dem noch „platz“ Zeichen für alles darin bleiben. Der Aufrufer löscht ihn.
-        internal static string NeuerOrdner(string name, int platz)
+        // A new folder with a unique name that leaves "space" characters for everything inside. The caller deletes it.
+        internal static string NewFolder(string name, int space)
         {
-            if (!TempTaugt(name.Length + 1 + platz)) return Ersatz(name);
+            if (!TempUsable(name.Length + 1 + space)) return Fallback(name);
             var o = Path.Combine(Temp, name); Directory.CreateDirectory(o); return o;
         }
-        // In Windows\Temp darf jeder etwas anlegen. Deshalb entsteht dieser Ordner in einem Schritt mit eigenen Rechten: Nur Administratoren und Windows kommen hinein.
-        internal static string Ersatz(string name)
+        // Anybody may create things in Windows\Temp. So this folder is created in one step with rights of its own: only administrators and Windows get in.
+        internal static string Fallback(string name)
         {
-            var o = Path.Combine(ErsatzBasis, name); Protokoll.Schreib(Sprache.T("Temporary folder can't be used, using instead: ", "Zwischenordner nicht nutzbar, stattdessen: ") + o);
-            return Geschuetzt(name);
+            var o = Path.Combine(FallbackBase, name); Log.Write(Localization.T("Temporary folder can't be used, using instead: ", "Zwischenordner nicht nutzbar, stattdessen: ") + o);
+            return ProtectedFolder(name);
         }
-        internal static string Geschuetzt(string name) { var o = Path.Combine(ErsatzBasis, name); Directory.CreateDirectory(o, Rechte(Fenster.Admin())); return o; }
-        internal static DirectorySecurity Rechte(bool admin)
+        internal static string ProtectedFolder(string name) { var o = Path.Combine(FallbackBase, name); Directory.CreateDirectory(o, Permissions(MainWindow.Admin())); return o; }
+        internal static DirectorySecurity Permissions(bool admin)
         {
-            var r = new DirectorySecurity(); r.SetAccessRuleProtection(true, false); var verwalter = new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null);
-            var wer = new List<SecurityIdentifier> { verwalter, new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null) };
-            if (admin) r.SetOwner(verwalter); else wer.Add(WindowsIdentity.GetCurrent().User); // Ohne Adminrechte laufen nur die Tests.
-            foreach (var w in wer) r.AddAccessRule(new FileSystemAccessRule(w, FileSystemRights.FullControl, InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, PropagationFlags.None, AccessControlType.Allow));
+            var r = new DirectorySecurity(); r.SetAccessRuleProtection(true, false); var manager = new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null);
+            var who = new List<SecurityIdentifier> { manager, new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null) };
+            if (admin) r.SetOwner(manager); else who.Add(WindowsIdentity.GetCurrent().User); // Only the tests run without admin rights.
+            foreach (var w in who) r.AddAccessRule(new FileSystemAccessRule(w, FileSystemRights.FullControl, InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, PropagationFlags.None, AccessControlType.Allow));
             return r;
         }
 
-        // Für die Einstellungen: welche Art läuft und wo die Daten liegen.
-        public static string ArtName { get { return Art == Laufart.Portabel ? Sprache.T("Portable", "Portabel") : Art == Laufart.Installiert ? Sprache.T("Installed", "Installiert") : Sprache.T("Single file", "Einzelne Datei"); } }
-        public static string ArtText
+        // For the settings: which kind is running and where the data is.
+        public static string KindName { get { return Kind == RunMode.Portable ? Localization.T("Portable", "Portabel") : Kind == RunMode.Installed ? Localization.T("Installed", "Installiert") : Localization.T("Single file", "Einzelne Datei"); } }
+        public static string KindText
         {
             get
             {
-                if (Art == Laufart.Portabel) return Sprache.T("Settings apply on every PC. History and backups are kept separately for each PC.", "Einstellungen gelten auf jedem PC. Verlauf und Sicherungen sind für jeden PC getrennt.");
-                return Art == Laufart.Installiert ? Sprache.T("You can remove WUT in Windows under “Installed apps”.", "Entfernen kannst du WUT in Windows unter „Installierte Apps“.") : Sprache.T("WUT is not installed. You can delete the file at any time.", "WUT ist nicht installiert. Du kannst die Datei jederzeit löschen.");
+                if (Kind == RunMode.Portable) return Localization.T("Settings apply on every PC. History and backups are kept separately for each PC.", "Einstellungen gelten auf jedem PC. Verlauf und Sicherungen sind für jeden PC getrennt.");
+                return Kind == RunMode.Installed ? Localization.T("You can remove WUT in Windows under “Installed apps”.", "Entfernen kannst du WUT in Windows unter „Installierte Apps“.") : Localization.T("WUT is not installed. You can delete the file at any time.", "WUT ist nicht installiert. Du kannst die Datei jederzeit löschen.");
             }
         }
-        public static string DatenText
+        public static string DataText
         {
-            get { return Art == Laufart.Portabel ? Daten : Fenster.Einstellungen + "\n" + Speicher.Basis + "\n" + Daten; }
+            get { return Kind == RunMode.Portable ? Data : MainWindow.Settings + "\n" + BackupStore.BaseDir + "\n" + Data; }
         }
     }
 
-    // Kleine Texte unter einem Namen: in der Registry oder, bei der portablen Art, in einer JSON-Datei. Dann beginnt der Ort mit „datei:“.
-    public static class Merker
+    // Small texts under a name: in the registry or, with the portable kind, in a JSON file. The place then starts with "file:".
+    public static class ValueStore
     {
-        public const string Vor = "datei:";
-        static readonly object schloss = new object();
+        public const string Prepare = "file:";
+        static readonly object mutex = new object();
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-        static extern bool MoveFileExW(string von, string nach, int art);
+        static extern bool MoveFileExW(string from, string afterwards, int kind);
 
-        public static bool InDatei(string ort) { return ort.StartsWith(Vor, StringComparison.Ordinal); }
-        internal static string Datei(string ort) { return ort.Substring(Vor.Length) + ".json"; }
+        public static bool ToFile(string location) { return location.StartsWith(Prepare, StringComparison.Ordinal); }
+        internal static string FilePath(string location) { return location.Substring(Prepare.Length) + ".json"; }
 
-        public static string Lies(string ort, string name)
+        public static string Read(string location, string name)
         {
-            if (!InDatei(ort)) return Registrierung.Lies(ort, name) as string;
-            string w; lock (schloss) return Alle(Datei(ort), false).TryGetValue(name, out w) ? w : null;
+            if (!ToFile(location)) return RegistryAccess.Read(location, name) as string;
+            string w; lock (mutex) return All(FilePath(location), false).TryGetValue(name, out w) ? w : null;
         }
-        public static void Schreib(string ort, string name, string wert)
+        public static void Write(string location, string name, string value)
         {
-            if (!InDatei(ort)) { Registrierung.Schreib(ort, name, wert, RegistryValueKind.String); return; }
-            lock (schloss) { var d = Alle(Datei(ort), true); d[name] = wert; Sichere(Datei(ort), d); }
+            if (!ToFile(location)) { RegistryAccess.Write(location, name, value, RegistryValueKind.String); return; }
+            lock (mutex) { var d = All(FilePath(location), true); d[name] = value; BackUp(FilePath(location), d); }
         }
-        public static void Loesche(string ort, string name)
+        public static void Delete(string location, string name)
         {
-            if (!InDatei(ort)) { Registrierung.LoescheWert(ort, name); return; }
-            lock (schloss) { var d = Alle(Datei(ort), true); if (d.Remove(name)) Sichere(Datei(ort), d); }
+            if (!ToFile(location)) { RegistryAccess.DeleteValue(location, name); return; }
+            lock (mutex) { var d = All(FilePath(location), true); if (d.Remove(name)) BackUp(FilePath(location), d); }
         }
 
-        // Eine unlesbare Datei zählt als leer. Bevor sie überschrieben wird, bleibt eine Kopie davon liegen.
-        static Dictionary<string, string> Alle(string datei, bool gleichNeu)
+        // An unreadable file counts as empty. Before it is overwritten, a copy of it is kept.
+        static Dictionary<string, string> All(string file, bool reloadSoon)
         {
-            if (!File.Exists(datei)) return new Dictionary<string, string>();
-            var text = File.ReadAllText(datei, Encoding.UTF8); Dictionary<string, string> d = null;
-            try { d = Json.Lies<Dictionary<string, string>>(text); } catch (ArgumentException) { } catch (InvalidOperationException) { }
-            if (d == null && gleichNeu) File.Copy(datei, datei + ".damaged", true);
+            if (!File.Exists(file)) return new Dictionary<string, string>();
+            var text = File.ReadAllText(file, Encoding.UTF8); Dictionary<string, string> d = null;
+            try { d = Json.Read<Dictionary<string, string>>(text); } catch (ArgumentException) { } catch (InvalidOperationException) { }
+            if (d == null && reloadSoon) File.Copy(file, file + ".damaged", true);
             return d ?? new Dictionary<string, string>();
         }
-        // Erst daneben schreiben, dann in einem Schritt ersetzen. So gibt es nie eine halbe Datei, auch wenn der Stick gezogen wird.
-        static void Sichere(string datei, Dictionary<string, string> d)
+        // Write next to it first, then replace in one step. So there is never half a file, even if the stick is pulled out.
+        static void BackUp(string file, Dictionary<string, string> d)
         {
-            var neu = datei + ".neu";
+            var fresh = file + ".neu";
             try
             {
-                Directory.CreateDirectory(Path.GetDirectoryName(datei));
-                using (var f = new FileStream(neu, FileMode.Create, FileAccess.Write)) { var b = new UTF8Encoding(false).GetBytes(Json.Schreib(d)); f.Write(b, 0, b.Length); f.Flush(true); }
-                if (File.Exists(datei)) File.SetAttributes(datei, FileAttributes.Normal);
-                if (!MoveFileExW(neu, datei, 1 | 8)) throw new IOException(new System.ComponentModel.Win32Exception().Message);
+                Directory.CreateDirectory(Path.GetDirectoryName(file));
+                using (var f = new FileStream(fresh, FileMode.Create, FileAccess.Write)) { var b = new UTF8Encoding(false).GetBytes(Json.Write(d)); f.Write(b, 0, b.Length); f.Flush(true); }
+                if (File.Exists(file)) File.SetAttributes(file, FileAttributes.Normal);
+                if (!MoveFileExW(fresh, file, 1 | 8)) throw new IOException(new System.ComponentModel.Win32Exception().Message);
             }
-            catch (IOException x) { throw Fehler(datei, x); }
-            catch (UnauthorizedAccessException x) { throw Fehler(datei, x); }
+            catch (IOException x) { throw Error(file, x); }
+            catch (UnauthorizedAccessException x) { throw Error(file, x); }
         }
-        static Meldung Fehler(string datei, Exception x) { return new Meldung("WUT can't save to " + datei + ": " + x.Message, "WUT kann nicht in " + datei + " speichern: " + x.Message); }
+        static UserError Error(string file, Exception x) { return new UserError("WUT can't save to " + file + ": " + x.Message, "WUT kann nicht in " + file + " speichern: " + x.Message); }
     }
 
-    // Was das Setup unter „Installierte Apps“ einträgt. WUT hält dort nach einem Selbst-Update die Version aktuell.
+    // What the setup enters under "Installed apps". WUT keeps the version there up to date after a self-update.
     public static class Installation
     {
-        public const string ExeName = "WinUtilityTools.exe", WegName = "Uninstall.exe";
-        internal static string Schluessel = @"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\WinUtilityTools";
+        public const string ExeName = "WinUtilityTools.exe", UninstallName = "Uninstall.exe";
+        internal static string Key = @"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\WinUtilityTools";
 
-        public static string Ordner { get { var o = Registrierung.Lies(Schluessel, "InstallLocation") as string; return string.IsNullOrWhiteSpace(o) ? null : o; } }
-        public static bool Gleich(string a, string b) { return a != null && b != null && string.Equals(Path.GetFullPath(a).TrimEnd('\\'), Path.GetFullPath(b).TrimEnd('\\'), StringComparison.OrdinalIgnoreCase); }
-        public static bool Ist(string ordner) { try { return Gleich(Ordner, ordner); } catch (ArgumentException) { return false; } catch (NotSupportedException) { return false; } }
-        public static int GroesseKB(string ordner) { return (int)(new[] { ExeName, WegName }.Select(n => new FileInfo(Path.Combine(ordner, n))).Where(f => f.Exists).Sum(f => f.Length) / 1024); }
+        public static string Folder { get { var o = RegistryAccess.Read(Key, "InstallLocation") as string; return string.IsNullOrWhiteSpace(o) ? null : o; } }
+        public static bool Same(string a, string b) { return a != null && b != null && string.Equals(Path.GetFullPath(a).TrimEnd('\\'), Path.GetFullPath(b).TrimEnd('\\'), StringComparison.OrdinalIgnoreCase); }
+        public static bool Is(string folder) { try { return Same(Folder, folder); } catch (ArgumentException) { return false; } catch (NotSupportedException) { return false; } }
+        public static int SizeKB(string folder) { return (int)(new[] { ExeName, UninstallName }.Select(n => new FileInfo(Path.Combine(folder, n))).Where(f => f.Exists).Sum(f => f.Length) / 1024); }
 
-        // Nur bei der installierten Art. Klappt es nicht, stört das weder den Start noch das Update.
-        public static void Vermerke(Version v)
+        // Only with the installed kind. If it does not work, neither the start nor the update is affected.
+        public static void Note(Version v)
         {
             try
             {
-                if (!Ist(Lage.Ordner) || Registrierung.Lies(Schluessel, "DisplayVersion") as string == v.ToString()) return;
-                Registrierung.Schreib(Schluessel, "VersionMajor", v.Major, RegistryValueKind.DWord); Registrierung.Schreib(Schluessel, "VersionMinor", v.Minor, RegistryValueKind.DWord);
-                Registrierung.Schreib(Schluessel, "EstimatedSize", GroesseKB(Lage.Ordner), RegistryValueKind.DWord);
-                Registrierung.Schreib(Schluessel, "DisplayVersion", v.ToString(), RegistryValueKind.String); // zuletzt: Fehlt sie, holt der nächste Start alles nach
+                if (!Is(AppLocation.Folder) || RegistryAccess.Read(Key, "DisplayVersion") as string == v.ToString()) return;
+                RegistryAccess.Write(Key, "VersionMajor", v.Major, RegistryValueKind.DWord); RegistryAccess.Write(Key, "VersionMinor", v.Minor, RegistryValueKind.DWord);
+                RegistryAccess.Write(Key, "EstimatedSize", SizeKB(AppLocation.Folder), RegistryValueKind.DWord);
+                RegistryAccess.Write(Key, "DisplayVersion", v.ToString(), RegistryValueKind.String); // last: if it is missing, the next start catches up on everything
             }
-            catch (Exception x) { Protokoll.Schreib(Sprache.T("Installed apps: ", "Installierte Apps: ") + x.Message); }
+            catch (Exception x) { Log.Write(Localization.T("Installed apps: ", "Installierte Apps: ") + x.Message); }
         }
     }
 }

@@ -1,38 +1,38 @@
 {
 "direkt:nvidia-app":{
-  "hersteller":"NVIDIA","firma":"NVIDIA Corporation","version":"11.0.9.603",
+  "vendor":"NVIDIA","company":"NVIDIA Corporation","version":"11.0.9.603",
   "url":"https://us.download.nvidia.com/nvapp/client/11.0.9.603/x64/NVIDIA_app_v11.0.9.603_x64.exe",
   "sha256":"ae929f36c07a3d3ebf73cdf6de275326300a255f32ac07ce23259d8981443e31",
   "hosts":["us.download.nvidia.com"],
-  "seite":"https://www.nvidia.com/«en-us|de-de»/software/nvidia-app/",
-  "danach":["updates itself afterwards","aktualisiert sich danach selbst"]
+  "page":"https://www.nvidia.com/«en-us|de-de»/software/nvidia-app/",
+  "after":["updates itself afterwards","aktualisiert sich danach selbst"]
 },
 "direkt:amd-software":{
-  "hersteller":"AMD","firma":"Advanced Micro Devices","version":"26.12.1",
+  "vendor":"AMD","company":"Advanced Micro Devices","version":"26.12.1",
   "url":"https://drivers.amd.com/drivers/installer/26.20/whql/amd-software-adrenalin-edition-26.12.1-minimalsetup-261214_web.exe",
   "sha256":"d4419ff75211d910a65b006f8369ecb5a0d02a3a7db8f800382ceefc8583af11",
   "hosts":["drivers.amd.com"],"referer":"https://www.amd.com/",
-  "seite":"https://www.amd.com/«en|de»/products/software/adrenalin.html",
-  "danach":["later updates are available in the program","spätere Updates gibt es im Programm"]
+  "page":"https://www.amd.com/«en|de»/products/software/adrenalin.html",
+  "after":["later updates are available in the program","spätere Updates gibt es im Programm"]
 },
 "direkt:roblox":{
-  "hersteller":"Roblox","firma":"Roblox Corporation",
+  "vendor":"Roblox","company":"Roblox Corporation",
   "url":"https://www.roblox.com/download/client?os=win",
   "hosts":["www.roblox.com","setup.rbxcdn.com"],
-  "seite":"https://www.roblox.com/download"
+  "page":"https://www.roblox.com/download"
 },
 "direkt:overwolf":{
-  "hersteller":"Overwolf","firma":"Overwolf Ltd",
+  "vendor":"Overwolf","company":"Overwolf Ltd",
   "url":"https://download.overwolf.com/install/Download",
   "hosts":["download.overwolf.com"],
-  "seite":"https://www.overwolf.com/",
-  "danach":["updates itself afterwards","aktualisiert sich danach selbst"]
+  "page":"https://www.overwolf.com/",
+  "after":["updates itself afterwards","aktualisiert sich danach selbst"]
 },
 "direkt:opgg":{
-  "hersteller":"OP.GG","firma":"OP.GG",
+  "vendor":"OP.GG","company":"OP.GG",
   "url":"https://op.gg/desktop/download/latest",
   "hosts":["op.gg","desktop-patch.op.gg"],
-  "seite":"https://op.gg/desktop",
-  "danach":["updates itself afterwards","aktualisiert sich danach selbst"]
+  "page":"https://op.gg/desktop",
+  "after":["updates itself afterwards","aktualisiert sich danach selbst"]
 }
 }

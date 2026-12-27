@@ -1,5 +1,5 @@
-// Was in ein Installationspaket oder eine Windows-ISO kommt. Beide Seiten zeigen dieselbe Liste, jede hat ihre eigene Auswahl.
-// Mit dem Auftrag unten rechts hat sie nichts zu tun, und der Zustand dieses PCs spielt keine Rolle: Hier geht es um einen anderen.
+// What goes into an install package or a Windows ISO. Both pages show the same list, each has its own selection.
+// It has nothing to do with the job at the bottom right, and the state of this PC does not matter: this is about another one.
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -9,118 +9,118 @@ using System.Windows.Controls;
 
 namespace WinUtilityTools
 {
-    // Gilt nur, solange WUT läuft. „Apps“: Windows-Apps zum Entfernen gehören dazu.
-    public class Zusammenstellung
+    // Only applies while WUT is running. "Apps": Windows apps to remove belong to it.
+    public class Bundle
     {
-        public readonly bool Apps; public readonly HashSet<string> K = new HashSet<string>(), Offen = new HashSet<string>(); // gewählte Kennungen, aufgeklappte Gruppen
-        public Zusammenstellung(bool apps) { Apps = apps; }
-        // Von den Modi für Windows Update gilt immer nur einer.
-        public void Nimm(string k) { if (k.StartsWith("u:")) K.RemoveWhere(x => x.StartsWith("u:")); K.Add(k); }
+        public readonly bool Apps; public readonly HashSet<string> K = new HashSet<string>(), IsOpen = new HashSet<string>(); // chosen identifiers, expanded groups
+        public Bundle(bool apps) { Apps = apps; }
+        // Only one of the modes for Windows Update ever applies.
+        public void Take(string k) { if (k.StartsWith("u:")) K.RemoveWhere(x => x.StartsWith("u:")); K.Add(k); }
     }
 
-    public partial class Fenster
+    public partial class MainWindow
     {
-        internal readonly Zusammenstellung fuerPaket = new Zusammenstellung(true), fuerIso = new Zusammenstellung(false);
+        internal readonly Bundle forPackage = new Bundle(true), forIso = new Bundle(false);
 
-        class Wahlgruppe { public string Kenn, Schluessel; public Func<string> Name; public List<Wahlposten> Posten; }
-        class Wahlposten { public Posten P; public string Text; }
+        class ChoiceGroup { public string Ident, Key; public Func<string> Name; public List<ChoiceItem> Items; }
+        class ChoiceItem { public QueueItem P; public string Text; }
 
-        // Alles aus den Listen, in der Reihenfolge, in der es später läuft. „Ausfuhr“ ist immer wahr: Ein Tweak wird hier nur eingeschaltet, auch wenn er auf diesem PC schon aktiv ist.
-        IEnumerable<Wahlgruppe> Wahlgruppen(Zusammenstellung z)
+        // Everything from the lists, in the order in which it runs later. "Export" is always true: a tweak is only switched on here, even if it is already active on this PC.
+        IEnumerable<ChoiceGroup> ChoiceGroups(Bundle z)
         {
-            foreach (var g in programme) yield return new Wahlgruppe { Kenn = "p:", Schluessel = "p:" + g.Key, Name = () => Sprache.Name(g.Key), Posten = g.Value.Select(p => new Wahlposten { P = PostenProgramm(p), Text = Eintrag.Text(p) }).ToList() };
-            if (z.Apps) yield return new Wahlgruppe { Kenn = "a:", Schluessel = "a:", Name = () => Sprache.T("Preinstalled apps", "Vorinstallierte Apps"), Posten = apps.Select(a => new Wahlposten { P = PostenApp(a), Text = Eintrag.AppText(a) }).ToList() };
+            foreach (var g in programs) yield return new ChoiceGroup { Ident = "p:", Key = "p:" + g.Key, Name = () => Localization.Name(g.Key), Items = g.Value.Select(p => new ChoiceItem { P = ItemApp(p), Text = AppEntry.Text(p) }).ToList() };
+            if (z.Apps) yield return new ChoiceGroup { Ident = "a:", Key = "a:", Name = () => Localization.T("Preinstalled apps", "Vorinstallierte Apps"), Items = apps.Select(a => new ChoiceItem { P = ItemWindowsApp(a), Text = AppEntry.AppText(a) }).ToList() };
             foreach (var g in tweaks.OrderBy(x => x.Key == "Windows Update"))
             {
-                var art = g.Key == "Windows Update" ? "u:" : "t:";
-                yield return new Wahlgruppe { Kenn = art, Schluessel = "t:" + g.Key, Name = () => Sprache.Name(g.Key), Posten = g.Value.Select(t => new Wahlposten { Text = t.Text, P = new Posten { K = art + t.id, Ausfuhr = true, Risiko = t.risiko, Name = () => t.Name, Art = () => art == "u:" ? Sprache.T("Change Windows Update", "Windows Update umstellen") : Sprache.T("Turn on tweak", "Tweak einschalten") } }).ToList() };
+                var kind = g.Key == "Windows Update" ? "u:" : "t:";
+                yield return new ChoiceGroup { Ident = kind, Key = "t:" + g.Key, Name = () => Localization.Name(g.Key), Items = g.Value.Select(t => new ChoiceItem { Text = t.Text, P = new QueueItem { K = kind + t.id, Export = true, Risk = t.risk, Name = () => t.Name, Kind = () => kind == "u:" ? Localization.T("Change Windows Update", "Windows Update umstellen") : Localization.T("Turn on tweak", "Tweak einschalten") } }).ToList() };
             }
         }
-        internal List<Posten> Gewaehlt(Zusammenstellung z) { return Wahlgruppen(z).SelectMany(g => g.Posten).Select(w => w.P).Where(p => z.K.Contains(p.K)).ToList(); }
-        // Warum etwas nicht hineinkommt. null = es geht.
-        static string Wahlgrund(Zusammenstellung z, Posten p) { return p.K.StartsWith("a:") && !z.Apps ? Sprache.T("The ISO has its own option for this: “Leave out preinstalled apps”.", "Dafür hat die ISO eine eigene Option: „Vorinstallierte Apps weglassen“.") : Paket.Grund(p); }
+        internal List<QueueItem> Chosen(Bundle z) { return ChoiceGroups(z).SelectMany(g => g.Items).Select(w => w.P).Where(p => z.K.Contains(p.K)).ToList(); }
+        // Why something does not go in. null = it works.
+        static string ChoiceReason(Bundle z, QueueItem p) { return p.K.StartsWith("a:") && !z.Apps ? Localization.T("The ISO has its own option for this: “Leave out preinstalled apps”.", "Dafür hat die ISO eine eigene Option: „Vorinstallierte Apps weglassen“.") : Package.Reason(p); }
 
-        static string Wahlstand(Zusammenstellung z)
+        static string ChoiceState(Bundle z)
         {
             Func<string, int> n = k => z.K.Count(x => k.Contains(x.Substring(0, 1))); var l = new List<string>();
-            if (n("p") > 0) l.Add(Sprache.Anzahl(n("p"), "program", "programs", "Programm", "Programme")); if (n("a") > 0) l.Add(Sprache.Anzahl(n("a"), "Windows app to remove", "Windows apps to remove", "Windows-App zum Entfernen", "Windows-Apps zum Entfernen")); if (n("tu") > 0) l.Add(Sprache.Anzahl(n("tu"), "tweak", "tweaks", "Tweak", "Tweaks"));
-            return l.Count == 0 ? Sprache.T("Nothing selected yet", "Noch nichts ausgewählt") : Sprache.T("Selected: ", "Ausgewählt: ") + string.Join(", ", l);
+            if (n("p") > 0) l.Add(Localization.Total(n("p"), "program", "programs", "Programm", "Programme")); if (n("a") > 0) l.Add(Localization.Total(n("a"), "Windows app to remove", "Windows apps to remove", "Windows-App zum Entfernen", "Windows-Apps zum Entfernen")); if (n("tu") > 0) l.Add(Localization.Total(n("tu"), "tweak", "tweaks", "Tweak", "Tweaks"));
+            return l.Count == 0 ? Localization.T("Nothing selected yet", "Noch nichts ausgewählt") : Localization.T("Selected: ", "Ausgewählt: ") + string.Join(", ", l);
         }
-        // Zeigt den Stand in diesem Text. Die Rückgabe frischt ihn auf und sagt ihn auch dem Vorleseprogramm.
-        static Action Zeigstand(TextBlock t, Zusammenstellung z) { AutomationProperties.SetLiveSetting(t, AutomationLiveSetting.Polite); t.Text = Wahlstand(z); return () => Zugang.Sag(t, Wahlstand(z)); }
+        // Shows the state in this text. The return value refreshes it and tells the screen reader too.
+        static Action RevealState(TextBlock t, Bundle z) { AutomationProperties.SetLiveSetting(t, AutomationLiveSetting.Polite); t.Text = ChoiceState(z); return () => Accessibility.Say(t, ChoiceState(z)); }
 
-        // ---------- Die Liste ----------
-        // „danach“ läuft nach jeder Änderung der Auswahl.
-        void Auswahlliste(Zusammenstellung z, Action danach)
+        // ---------- The list ----------
+        // "after" runs after every change of the selection.
+        void SelectionList(Bundle z, Action after)
         {
-            inhalt.Children.Add(new Border { Height = 14 }); var alle = Wahlgruppen(z).ToList(); Button klappen = null;
-            klappen = Knopf("", () => { if (alle.All(g => z.Offen.Contains(g.Schluessel))) z.Offen.Clear(); else z.Offen.UnionWith(alle.Select(g => g.Schluessel)); FuelleErgebnisse(); }); klappen.Tag = new List<string>();
-            ergebnisseNeu = () => { klappen.Content = alle.All(g => z.Offen.Contains(g.Schluessel)) ? Sprache.T("Collapse all", "Alle einklappen") : Sprache.T("Expand all", "Alle ausklappen"); klappen.IsEnabled = suche == ""; };
-            Suche(p =>
+            content.Children.Add(new Border { Height = 14 }); var all = ChoiceGroups(z).ToList(); Button toggle = null;
+            toggle = Button("", () => { if (all.All(g => z.IsOpen.Contains(g.Key))) z.IsOpen.Clear(); else z.IsOpen.UnionWith(all.Select(g => g.Key)); FillResults(); }); toggle.Tag = new List<string>();
+            refreshResults = () => { toggle.Content = all.All(g => z.IsOpen.Contains(g.Key)) ? Localization.T("Collapse all", "Alle einklappen") : Localization.T("Expand all", "Alle ausklappen"); toggle.IsEnabled = search == ""; };
+            Search(p =>
             {
-                foreach (var art in alle.GroupBy(g => g.Kenn == "u:" ? "t:" : g.Kenn))
+                foreach (var kind in all.GroupBy(g => g.Ident == "u:" ? "t:" : g.Ident))
                 {
                     StackPanel s = null;
-                    foreach (var g in art)
+                    foreach (var g in kind)
                     {
-                        var l = g.Posten.Where(w => Passt(w.P.Name(), w.Text)).ToList(); if (l.Count == 0) continue;
-                        s = s ?? Abschnitt(p, art.Key == "p:" ? Sprache.T("Install programs", "Programme installieren") : art.Key == "a:" ? Sprache.T("Remove Windows apps", "Windows-Apps entfernen") : Sprache.T("Turn on tweaks", "Tweaks einschalten"));
-                        s.Children.Add(Wahlkasten(z, g, l, danach));
+                        var l = g.Items.Where(w => Matches(w.P.Name(), w.Text)).ToList(); if (l.Count == 0) continue;
+                        s = s ?? Section(p, kind.Key == "p:" ? Localization.T("Install programs", "Programme installieren") : kind.Key == "a:" ? Localization.T("Remove Windows apps", "Windows-Apps entfernen") : Localization.T("Turn on tweaks", "Tweaks einschalten"));
+                        s.Children.Add(ChoiceBox(z, g, l, after));
                     }
                 }
-            }, klappen, Knopf(Sprache.T("Add queued entries", "Vorgemerkte übernehmen"), () => Uebernimm(z)), Knopf(Sprache.T("Clear selection", "Auswahl leeren"), () => { if (z.K.Count == 0) { Melde(Sprache.T("Nothing is selected.", "Es ist nichts ausgewählt.")); return; } z.K.Clear(); danach(); Erneuere(); }));
+            }, toggle, Button(Localization.T("Add queued entries", "Vorgemerkte übernehmen"), () => Adopt(z)), Button(Localization.T("Clear selection", "Auswahl leeren"), () => { if (z.K.Count == 0) { Notify(Localization.T("Nothing is selected.", "Es ist nichts ausgewählt.")); return; } z.K.Clear(); after(); Refresh(); }));
         }
 
-        // Eine Gruppe zum Auf- und Zuklappen. Beim Suchen ist alles offen.
-        UIElement Wahlkasten(Zusammenstellung z, Wahlgruppe g, List<Wahlposten> l, Action danach)
+        // A group that expands and collapses. While searching everything is open.
+        UIElement ChoiceBox(Bundle z, ChoiceGroup g, List<ChoiceItem> l, Action after)
         {
-            var auf = suche != "" || z.Offen.Contains(g.Schluessel); var i = new StackPanel { Margin = new Thickness(0, 4, 0, 8) }; var gewaehlt = Text("", "Ak", true, "FsKlein"); gewaehlt.Margin = new Thickness(12, 0, 0, 0);
-            var anzahl = Text(l.Count.ToString(), "Leise", false, "FsKlein"); anzahl.Margin = new Thickness(8, 0, 0, 0); var kopf = new StackPanel { Orientation = Orientation.Horizontal }; kopf.Children.Add(Text(g.Name(), "Text", true)); kopf.Children.Add(anzahl); kopf.Children.Add(gewaehlt);
-            var b = new Aufklapper { Style = (Style)FindResource("Gruppe"), Content = kopf, IsChecked = auf, IsEnabled = suche == "", Margin = new Thickness(6, 0, 0, 4) }; AutomationProperties.SetName(b, g.Name()); AutomationProperties.SetHeadingLevel(b, AutomationHeadingLevel.Level3);
-            Action zaehle = () => { var n = g.Posten.Count(w => z.K.Contains(w.P.K)); gewaehlt.Text = n == 0 ? "" : n + Sprache.T(" selected", " ausgewählt"); AutomationProperties.SetItemStatus(b, gewaehlt.Text); AutomationProperties.SetHelpText(b, gewaehlt.Text); };
-            Action fuelleSie = () =>
+            var up = search != "" || z.IsOpen.Contains(g.Key); var i = new StackPanel { Margin = new Thickness(0, 4, 0, 8) }; var chosen = Text("", "Accent", true, "FsSmall"); chosen.Margin = new Thickness(12, 0, 0, 0);
+            var total = Text(l.Count.ToString(), "Muted", false, "FsSmall"); total.Margin = new Thickness(8, 0, 0, 0); var header = new StackPanel { Orientation = Orientation.Horizontal }; header.Children.Add(Text(g.Name(), "Text", true)); header.Children.Add(total); header.Children.Add(chosen);
+            var b = new Disclosure { Style = (Style)FindResource("Group"), Content = header, IsChecked = up, IsEnabled = search == "", Margin = new Thickness(6, 0, 0, 4) }; AutomationProperties.SetName(b, g.Name()); AutomationProperties.SetHeadingLevel(b, AutomationHeadingLevel.Level3);
+            Action countUp = () => { var n = g.Items.Count(w => z.K.Contains(w.P.K)); chosen.Text = n == 0 ? "" : n + Localization.T(" selected", " ausgewählt"); AutomationProperties.SetItemStatus(b, chosen.Text); AutomationProperties.SetHelpText(b, chosen.Text); };
+            Action fillThem = () =>
             {
-                if (g.Kenn == "u:") { var t = Text(Sprache.T("Only one of these modes can apply.", "Von diesen Modi kann nur einer gelten."), "Leise", false, "FsKlein"); t.Margin = new Thickness(6, 0, 6, 8); i.Children.Add(t); }
-                Func<Wahlposten, string, UIElement> haken = (w, grund) => Wahlhaken(z, w, grund, () => { zaehle(); danach(); });
-                Action<IEnumerable<UIElement>> dazu = x => { if (g.Kenn == "p:" || g.Kenn == "a:") i.Children.Add(Gitter(x)); else foreach (var e in x) i.Children.Add(e); };
-                // Gesperrtes steht mit seinem Grund am Ende der Gruppe.
-                foreach (var teil in l.GroupBy(w => Wahlgrund(z, w.P) ?? "").OrderBy(x => x.Key != ""))
+                if (g.Ident == "u:") { var t = Text(Localization.T("Only one of these modes can apply.", "Von diesen Modi kann nur einer gelten."), "Muted", false, "FsSmall"); t.Margin = new Thickness(6, 0, 6, 8); i.Children.Add(t); }
+                Func<ChoiceItem, string, UIElement> check = (w, reason) => ChoiceCheck(z, w, reason, () => { countUp(); after(); });
+                Action<IEnumerable<UIElement>> add = x => { if (g.Ident == "p:" || g.Ident == "a:") i.Children.Add(MakeGrid(x)); else foreach (var e in x) i.Children.Add(e); };
+                // Blocked items stand with their reason at the end of the group.
+                foreach (var part in l.GroupBy(w => ChoiceReason(z, w.P) ?? "").OrderBy(x => x.Key != ""))
                 {
-                    if (teil.Key != "") { if (i.Children.Count > 0) i.Children.Add(Strich()); var t = Text(Sprache.T("Not possible here. ", "Hier nicht möglich. ") + teil.Key, "Leise", false, "FsKlein"); t.Margin = new Thickness(6, 0, 6, 8); i.Children.Add(t); }
-                    dazu(teil.Select(w => haken(w, teil.Key == "" ? null : teil.Key)));
+                    if (part.Key != "") { if (i.Children.Count > 0) i.Children.Add(Line()); var t = Text(Localization.T("Not possible here. ", "Hier nicht möglich. ") + part.Key, "Muted", false, "FsSmall"); t.Margin = new Thickness(6, 0, 6, 8); i.Children.Add(t); }
+                    add(part.Select(w => check(w, part.Key == "" ? null : part.Key)));
                 }
             };
-            Action zeig = () => { i.Children.Clear(); i.Visibility = b.IsChecked == true ? Visibility.Visible : Visibility.Collapsed; if (b.IsChecked == true) fuelleSie(); };
-            zaehle(); zeig(); b.Click += (o, e) => { if (b.IsChecked == true) z.Offen.Add(g.Schluessel); else z.Offen.Remove(g.Schluessel); zeig(); if (ergebnisseNeu != null) ergebnisseNeu(); };
+            Action show = () => { i.Children.Clear(); i.Visibility = b.IsChecked == true ? Visibility.Visible : Visibility.Collapsed; if (b.IsChecked == true) fillThem(); };
+            countUp(); show(); b.Click += (o, e) => { if (b.IsChecked == true) z.IsOpen.Add(g.Key); else z.IsOpen.Remove(g.Key); show(); if (refreshResults != null) refreshResults(); };
             var s = new StackPanel(); s.Children.Add(b); s.Children.Add(i); return s;
         }
 
-        CheckBox Wahlhaken(Zusammenstellung z, Wahlposten w, string grund, Action danach)
+        CheckBox ChoiceCheck(Bundle z, ChoiceItem w, string reason, Action after)
         {
-            var k = w.P.K; var weg = k.StartsWith("a:"); var name = w.P.Name(); var tweak = k[0] == 't' || k[0] == 'u';
-            var zeile = Zeile(tweak ? null : Symbol(k, name), name, w.Text, w.P.Risiko); var c = new CheckBox { Content = zeile, IsChecked = z.K.Contains(k), IsEnabled = grund == null, Style = (Style)FindResource("ZeileHaken"), Tag = weg ? "weg" : null };
-            // Manche Programme und Windows-Apps heißen gleich.
-            AutomationProperties.SetName(c, weg ? Sprache.T("Remove " + name, name + " entfernen") : name); AutomationProperties.SetHelpText(c, grund ?? (w.P.Risiko > 0 ? RisikoText(w.P.Risiko) + ". " : "") + w.Text); if (grund != null) Graue(zeile);
+            var k = w.P.K; var gone = k.StartsWith("a:"); var name = w.P.Name(); var tweak = k[0] == 't' || k[0] == 'u';
+            var row = Row(tweak ? null : IconOf(k, name), name, w.Text, w.P.Risk); var c = new CheckBox { Content = row, IsChecked = z.K.Contains(k), IsEnabled = reason == null, Style = (Style)FindResource("RowCheck"), Tag = gone ? "gone" : null };
+            // Some programs and Windows apps have the same name.
+            AutomationProperties.SetName(c, gone ? Localization.T("Remove " + name, name + " entfernen") : name); AutomationProperties.SetHelpText(c, reason ?? (w.P.Risk > 0 ? RiskText(w.P.Risk) + ". " : "") + w.Text); if (reason != null) Gray(row);
             c.Click += (o, e) =>
             {
-                var andere = z.K.Count; if (c.IsChecked == true) z.Nimm(k); else z.K.Remove(k); danach();
-                if (c.IsChecked == true && z.K.Count == andere) Erneuere(); // Der andere Modus für Windows Update ist gerade weggefallen.
+                var others = z.K.Count; if (c.IsChecked == true) z.Take(k); else z.K.Remove(k); after();
+                if (c.IsChecked == true && z.K.Count == others) Refresh(); // The other mode for Windows Update has just been dropped.
             };
             return c;
         }
 
-        // ---------- Vorgemerkte übernehmen ----------
-        // Der Auftrag bleibt dabei, wie er ist.
-        internal void Uebernimm(Zusammenstellung z)
+        // ---------- Take over queued items ----------
+        // The job stays as it is.
+        internal void Adopt(Bundle z)
         {
-            if (beschaeftigt || decke.Visibility == Visibility.Visible) return;
-            if (auftrag.Count == 0) { Melde(Sprache.T("Nothing is queued.", "Es ist nichts vorgemerkt.")); return; }
-            var rein = auftrag.Where(p => Wahlgrund(z, p) == null).ToList(); var raus = auftrag.Except(rein).ToList(); var neu = rein.Count(p => !z.K.Contains(p.K)); foreach (var p in rein) z.Nimm(p.K); Zeichne();
-            var stand = Sprache.Anzahl(neu, "entry added to the selection.", "entries added to the selection.", "Eintrag in die Auswahl übernommen.", "Einträge in die Auswahl übernommen."); if (raus.Count == 0) { Melde(stand); return; }
-            var s = new StackPanel(); var t = Text(stand); t.Margin = new Thickness(0, 0, 0, 12); s.Children.Add(t);
-            // Gleiche Gründe stehen zusammen.
-            foreach (var g in raus.GroupBy(p => Wahlgrund(z, p))) { var x = Text(g.Key, "Leise", false, "FsKlein"); x.Margin = new Thickness(0, 0, 0, 10); s.Children.Add(Text(string.Join(", ", g.Select(p => p.Name())), "Text", true)); s.Children.Add(x); }
-            var y = Frage(Sprache.T("Not everything fits", "Nicht alles passt hinein"), s, null, Sprache.T("Close", "Schließen"));
+            if (busy || overlay.Visibility == Visibility.Visible) return;
+            if (job.Count == 0) { Notify(Localization.T("Nothing is queued.", "Es ist nichts vorgemerkt.")); return; }
+            var incoming = job.Where(p => ChoiceReason(z, p) == null).ToList(); var outgoing = job.Except(incoming).ToList(); var fresh = incoming.Count(p => !z.K.Contains(p.K)); foreach (var p in incoming) z.Take(p.K); Draw();
+            var state = Localization.Total(fresh, "entry added to the selection.", "entries added to the selection.", "Eintrag in die Auswahl übernommen.", "Einträge in die Auswahl übernommen."); if (outgoing.Count == 0) { Notify(state); return; }
+            var s = new StackPanel(); var t = Text(state); t.Margin = new Thickness(0, 0, 0, 12); s.Children.Add(t);
+            // Same reasons stand together.
+            foreach (var g in outgoing.GroupBy(p => ChoiceReason(z, p))) { var x = Text(g.Key, "Muted", false, "FsSmall"); x.Margin = new Thickness(0, 0, 0, 10); s.Children.Add(Text(string.Join(", ", g.Select(p => p.Name())), "Text", true)); s.Children.Add(x); }
+            var y = Ask(Localization.T("Not everything fits", "Nicht alles passt hinein"), s, null, Localization.T("Close", "Schließen"));
         }
     }
 }
