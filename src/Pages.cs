@@ -208,13 +208,13 @@ namespace WinUtilityTools
         }
         internal static QueueItem ItemRemove(InstalledApp p)
         {
-            QueueItem q = null;
-            return q = new QueueItem { K = p.K, Name = () => p.Name, Kind = () => Localization.T("Uninstall program", "Programm deinstallieren"), HistoryKind = () => Localization.T("Program uninstalled", "Programm deinstalliert"),
+            QueueItem q = null; var wait = new Patience();
+            return q = new QueueItem { Wait = wait, K = p.K, Name = () => p.Name, Kind = () => Localization.T("Uninstall program", "Programm deinstallieren"), HistoryKind = () => Localization.T("Program uninstalled", "Programm deinstalliert"),
                 Action = z =>
                 {
                     // If remembering goes wrong, only the search for leftovers is dropped.
                     if (p.App == null) try { q.Trace = Leftovers.Remember(p, InstalledApps.All()); } catch (Exception x) { Log.Write(p.Name + ": " + x); }
-                    InstalledApps.Remove(p, z);
+                    InstalledApps.Remove(p, z, wait);
                 },
                 What = () => p.App != null ? Localization.T("The app is removed for all users. To get it back, you have to install it again.", "Die App wird für alle Benutzer entfernt. Zurück bekommst du sie nur, wenn du sie neu installierst.")
                     : p.Arp.Length == 1 && SilentUninstall.Command(p.Arp[0]) != null ? Localization.T("WUT starts the program's own uninstaller so that it doesn't open a window. Your settings are kept. If you look for leftovers afterwards, you can choose them there. To get the program back, you have to install it again.", "WUT startet das eigene Deinstallationsprogramm so, dass es kein Fenster öffnet. Deine Einstellungen bleiben erhalten. Suchst du danach nach Resten, kannst du sie dort auswählen. Zurück bekommst du das Programm nur, wenn du es neu installierst.")

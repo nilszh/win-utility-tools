@@ -34,7 +34,7 @@ namespace WinUtilityTools
             var o = Path.Combine(Leftovers.Normal(Path.GetTempPath()), "wut-reste-" + Guid.NewGuid().ToString("N").Substring(0, 8)); foreach (var x in new[] { "PF", "Daten", "Local", "Roaming", @"Start\Autostart" }) Directory.CreateDirectory(o + "\\" + x);
             var service = Leftovers.serviceGone; var rule = Leftovers.ruleGone; var all = Leftovers.all; var bin = Leftovers.toRecycleBin; var storage = Startup.Storage; Startup.Storage = o + @"\Ablage";
             Leftovers.serviceGone = n => { using (var k = Registry.CurrentUser.OpenSubKey(RB.Substring(5) + @"\Dienste", true)) k.DeleteSubKeyTree(n); }; Leftovers.ruleGone = n => RegistryAccess.DeleteValue(RB + @"\Regeln", n); Leftovers.all = () => new List<ArpEntry>(); Leftovers.toRecycleBin = p => { throw new InvalidOperationException("No recycle bin in the test."); };
-            try { LeftoverNames(); LeftoverBlocks(); LeftoverHits(o); LeftoverNeighbors(o); LeftoverLinked(o); LeftoverBackup(o); LeftoverCancel(o); LeftoverDelete(o); LeftoverTasks(); LeftoverBin(o); LeftoverWindow(); LeftoverTree(); LeftoverFiles(o); LeftoverKeys(o); LeftoverLimit(o); LeftoverSelection(o); SilentRemoval(o); LeftoverQuiet(o); }
+            try { LeftoverNames(); LeftoverBlocks(); LeftoverHits(o); LeftoverNeighbors(o); LeftoverLinked(o); LeftoverBackup(o); LeftoverCancel(o); LeftoverDelete(o); LeftoverTasks(); LeftoverBin(o); LeftoverWindow(); LeftoverTree(); LeftoverFiles(o); LeftoverKeys(o); LeftoverLimit(o); LeftoverSelection(o); SilentRemoval(o); RemovalWaiting(o); LeftoverQuiet(o); }
             finally
             {
                 Leftovers.serviceGone = service; Leftovers.ruleGone = rule; Leftovers.all = all; Leftovers.toRecycleBin = bin; Startup.Storage = storage;

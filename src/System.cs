@@ -203,17 +203,21 @@ namespace WinUtilityTools
             if (!ArpValid(arp)) throw new ArgumentException(Localization.T("Invalid ID: ", "Ungültige Kennung: ") + arp);
             return "uninstall --id \"" + arp + "\" --exact --silent";
         }
-        public static void Remove(string arp, Action<string> z) { Remove(arp, z, InstalledApps.Exists, System.Threading.Thread.Sleep); }
-        internal static void Remove(string arp, Action<string> z, Func<string, bool> exists, Action<int> pause)
+        public static void Remove(string arp, Action<string> z, Patience p) { Remove(arp, z, InstalledApps.Exists, p.Pause, p); }
+        const int ShowAfter = 3; // seconds, most programs are gone by then
+        // "p" lets the user stop waiting. Nothing tells reliably that an uninstaller is done: some continue in a copy of themselves or in a Windows service after they have reported back. So WUT does not stop early on its own.
+        internal static void Remove(string arp, Action<string> z, Func<string, bool> exists, Action<int> pause, Patience p = null)
         {
             var command = RemoveCommand(arp); var r = SilentUninstall.Run(arp, z); var silent = r != null; if (!silent) r = Invoke(command, null, z);
             // Some programs report back before they are gone. What counts is whether the entry disappears.
-            for (int i = 0; r.Code == 0 && i < (silent ? 10 : 60) && exists(arp); i++)
+            var most = silent ? 10 : 60;
+            for (int i = 0; r.Code == 0 && i < most && (p == null || !p.Stopped) && exists(arp); i++)
             {
-                if (i == 3 && !silent) z(Localization.T("Is a window of the program open? Then finish removing it there.", "Ist ein Fenster des Programms offen? Dann schließe das Entfernen dort ab."));
+                if (i == ShowAfter && !silent) z(Localization.T("Is a window of the program open? Then finish removing it there.", "Ist ein Fenster des Programms offen? Dann schließe das Entfernen dort ab."));
+                if (i >= ShowAfter && p != null) p.Show(most - i);
                 pause(1000);
             }
-            if (!exists(arp)) return;
+            if (!exists(arp)) return; if (p != null && p.Stopped) Log.Write(Localization.T("Waiting was stopped.", "Das Warten wurde beendet."));
             // Without administrator rights an uninstaller cannot end its program if that runs with them. WUT does not end it either, so it only says what may help.
             var hint = Localization.T("The program may still be running with administrator rights. Its uninstaller can't close it then. Close it completely, also in the notification area next to the clock, and try again.", "Vielleicht läuft es noch mit Administratorrechten. Dann kann sein Deinstallationsprogramm es nicht beenden. Beende es ganz, auch im Infobereich neben der Uhr, und versuch es noch einmal.");
             if (silent) { Log.Write(r.Text); throw new UserError("The program is still there. " + hint, "Das Programm ist noch da. " + hint); }
@@ -221,6 +225,17 @@ namespace WinUtilityTools
             if (r.Unelevated) throw new UserError("The program is still there. " + hint + " Or a window is waiting for you, or the removal was canceled.", "Das Programm ist noch da. " + hint + " Oder ein Fenster wartet auf dich, oder das Entfernen wurde abgebrochen.");
             throw new UserError("The program is still there. A window may be waiting for you, or the removal was canceled.", "Das Programm ist noch da. Vielleicht wartet ein Fenster auf dich, oder das Entfernen wurde abgebrochen.");
         }
+    }
+
+    // Waiting that shows how long it still takes at most, and that the user can end. It never ends a program.
+    public class Patience
+    {
+        readonly System.Threading.ManualResetEvent stop = new System.Threading.ManualResetEvent(false); Action<int> show = s => { };
+        public void Begin(Action<int> seconds) { stop.Reset(); show = seconds; }
+        public void Stop() { stop.Set(); }
+        public bool Stopped { get { return stop.WaitOne(0); } }
+        internal void Pause(int ms) { stop.WaitOne(ms); }
+        internal void Show(int seconds) { show(seconds); }
     }
 
     // When a program was installed. Fallback: that is not known, the day is the last change of the entry or the folder.
@@ -309,10 +324,10 @@ namespace WinUtilityTools
             return l.OrderByDescending(p => latest && p.Date != null ? p.Date.Day : DateTime.MinValue).ThenBy(p => p.Name, LetterGroups.Rule).ThenBy(p => p.Version, LetterGroups.Rule).ToList();
         }
 
-        public static void Remove(InstalledApp p, Action<string> z)
+        public static void Remove(InstalledApp p, Action<string> z, Patience w)
         {
             if (p.App != null) { WindowsApps.Remove(p.App); return; }
-            foreach (var a in p.Arp) if (Exists(a)) Winget.Remove(a, z);
+            foreach (var a in p.Arp) if (Exists(a)) Winget.Remove(a, z, w);
         }
     }
 

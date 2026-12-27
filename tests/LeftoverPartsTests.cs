@@ -163,6 +163,33 @@ namespace WinUtilityTools
             finally { SilentUninstall.local = local; SilentUninstall.entry = entry; Winget.unelevated = un; Winget.otherAccount = other; Winget.Exe = winget; }
         }
 
+        // The entry never disappears. The window is not shown, but its content lies in an invisible one, so the messages for screen readers can be heard.
+        static void RemovalWaiting(string o)
+        {
+            var winget = Winget.Exe; var spoken = Accessibility.Spoken; var heard = new List<string>(); string stop = T("Stop waiting", "Nicht weiter warten"), at = T("until the program is gone", "bis das Programm weg ist"), still = T("The program is still there", "Das Programm ist noch da"), close = T("Close", "Schließen");
+            var f = new MainWindow { reload = () => { } }; var content = (System.Windows.FrameworkElement)f.Content; var exists = true; var looks = 0; int ms = 250;
+            using (var sample = new PackageSample()) using (var host = new System.Windows.Interop.HwndSource(new System.Windows.Interop.HwndSourceParameters("Probe", 1240, 800) { WindowStyle = 0 })) try
+            {
+                Winget.Exe = sample.Winget; File.WriteAllText(sample.Location + @"\--exact.code", "0"); f.Content = null; host.RootVisual = content; Accessibility.Spoken = heard.Add;
+                Func<string, bool> reads = s => All<TextBlock>(content).Any(x => x.IsVisible && x.Text.Contains(s)); Func<string, Button> button = s => All<Button>(content).FirstOrDefault(x => x.IsVisible && x.Content as string == s); Action<Func<bool>> until = q => { for (int i = 0; i < 400 && !q(); i++) Pump(20); };
+                Action<string> press = s => { var b = button(s); Is(b != null && b.IsEnabled, "usable: " + s); if (b != null) b.RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); };
+                var wait = new Patience(); var item = new QueueItem { K = "d:Probe", Wait = wait, Name = () => "Probe", Kind = () => "Probe", Action = z => Winget.Remove(@"ARP\User\X64\WUT Probe", z, x => { looks++; return exists; }, x => wait.Pause(ms), wait) }; f.Remember(item);
+                Func<string> rest = () => All<TextBlock>(content).Where(x => x.IsVisible && x.Text.Contains(at)).Select(x => x.Text).FirstOrDefault();
+
+                var run = f.Run(new List<QueueItem> { item }, false); Is(button(stop) == null && rest() == null, "at first only the step"); until(() => button(stop) != null); Is(looks == 4 && button(stop) != null && button(T("Stop after this step", "Nach diesem Schritt anhalten")) == null, "a single step gets a way out after three seconds: " + looks); var first = rest();
+                Is(first != null && first.Contains(T("57 seconds", "57 Sekunden")) && !Wrong(first, Localization.German) && reads(T("Is a window of the program open?", "Ist ein Fenster des Programms offen?")) && All<ProgressBar>(content).Any(x => x.IsVisible && x.IsIndeterminate), "remaining time, question and moving bar: " + first);
+                until(() => rest() != first && rest() != null && rest().Contains("54")); Is(rest() != first, "the time runs"); Is(heard.Count(x => x.Contains(at)) == 1 && heard.Count(x => x.Contains(T("Is a window", "Ist ein Fenster"))) == 1, "the screen reader says it once, not every second: " + string.Join("|", heard));
+                var timer = System.Diagnostics.Stopwatch.StartNew(); ms = 5000; Pump(100); press(stop); Is(button(stop) == null && rest() == null, "gone right after the click"); until(() => button(close) != null); Is(timer.ElapsedMilliseconds < 3000 && reads(still) && reads(T("stays queued", "bleibt vorgemerkt")), "message at once, not at the end of the second: " + timer.ElapsedMilliseconds); press(close); until(() => run.IsCompleted); Is(run.IsCompleted && sample.Calls.Length == 1, "nothing is started again");
+
+                // The same queued item once more: it waits anew. Escape stops too, and the next step still runs.
+                ms = 40; heard.Clear(); var ran = false; run = f.Run(new List<QueueItem> { item, new QueueItem { K = "x:2", Name = () => "Probe 2", Kind = () => "Probe", Action = z => ran = true } }, false); until(() => button(stop) != null); Is(button(stop) != null && button(T("Stop after this step", "Nach diesem Schritt anhalten")) != null, "both ways out with several steps"); Is(f.OnKey(System.Windows.Input.Key.Escape, false), "Escape stops waiting"); until(() => button(close) != null); Is(ran && reads(still) && reads(T("Applied 1 of 2", "1 von 2")), "the next step runs"); press(close); until(() => run.IsCompleted);
+                // Not stopped: the end of the time, and the entry that disappears.
+                ms = 1; run = f.Run(new List<QueueItem> { item }, false); until(() => button(close) != null); Is(reads(still) && button(stop) == null, "time is over"); press(close); until(() => run.IsCompleted);
+                ms = 40; run = f.Run(new List<QueueItem> { item }, false); until(() => button(stop) != null); exists = false; until(() => button(close) != null); Is(reads(T("Probe: done.", "Probe: erledigt.")), "gone while waiting: done"); press(close); until(() => run.IsCompleted); Is(!f.OnKey(System.Windows.Input.Key.Escape, false), "Escape is free again");
+            }
+            finally { Accessibility.Spoken = spoken; Winget.Exe = winget; f.Close(); }
+        }
+
         // AirDeck's file only disappears about two seconds after its entry.
         static void LeftoverQuiet(string o)
         {

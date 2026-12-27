@@ -31,6 +31,7 @@ namespace WinUtilityTools
         public bool Gone { get { return Deletes || K.StartsWith("a:") || K.StartsWith("d:"); } } // removes an app, a program or a startup entry
         public bool Deletes; // deletes a startup entry
         public StartupEntry Start; // this is how the entry looked when it was queued
+        public Patience Wait; // for changes that wait for something at the end
         public Trace Trace; // remembered on uninstalling, for the search for leftovers
         public bool Export; // belongs in an exported selection
         public Func<string> Page; // official website of the program, in case WUT cannot download it
@@ -505,8 +506,24 @@ namespace WinUtilityTools
                 var step = Text("", "Text"); var output = Text(" ", "Muted", false, "FsSmall"); output.TextWrapping = TextWrapping.NoWrap; output.TextTrimming = TextTrimming.CharacterEllipsis;
                 AutomationProperties.SetLiveSetting(step, AutomationLiveSetting.Polite);
                 AutomationProperties.SetName(bar, Localization.T("Applying changes", "Wird angewendet")); var center = new StackPanel { Tag = 560.0 }; center.Children.Add(bar); center.Children.Add(step); center.Children.Add(output);
+                var rest = Text("", "Muted", false, "FsSmall"); rest.Margin = new Thickness(0, 6, 0, 0); rest.Visibility = Visibility.Collapsed; AutomationProperties.SetLiveSetting(rest, AutomationLiveSetting.Polite); AutomationProperties.SetLiveSetting(output, AutomationLiveSetting.Polite); center.Children.Add(rest);
                 Button stopper = null; stopper = Button(Localization.T("Stop after this step", "Nach diesem Schritt anhalten"), () => { halted = true; stopper.IsEnabled = false; });
                 stopper.Visibility = l.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
+                // While waiting for a program to disappear there is always a way out, even with a single step.
+                Patience waiting = null; Button enough = null;
+                Action waited = () =>
+                {
+                    if (rest.Visibility != Visibility.Visible) return; var had = enough.IsKeyboardFocused; waiting = null; cancel = null; rest.Visibility = enough.Visibility = Visibility.Collapsed; Endless(bar, false);
+                    if (had && stopper.IsVisible && stopper.IsEnabled) stopper.Focus(); else if (had && dialog != null) { dialog.Focusable = true; dialog.Focus(); }
+                };
+                enough = Button(Localization.T("Stop waiting", "Nicht weiter warten"), () => { if (waiting == null) return; waiting.Stop(); waited(); }); enough.Visibility = Visibility.Collapsed;
+                Action<Patience, int> remaining = (w, seconds) =>
+                {
+                    if (w.Stopped) return; rest.Text = Localization.T("WUT is waiting until the program is gone: ", "WUT wartet, bis das Programm weg ist: noch höchstens ") + Localization.Total(seconds, "second", "seconds", "Sekunde", "Sekunden") + Localization.T(" left at most.", ".");
+                    if (waiting != null) return; // The screen reader says it only once, not every second.
+                    waiting = w; rest.Visibility = enough.Visibility = Visibility.Visible; Endless(bar, true); cancel = () => { if (waiting != null) enough.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); };
+                    Accessibility.Notify(output); Accessibility.Notify(rest);
+                };
                 Action<string> row = z => Dispatcher.BeginInvoke(new Action(() => output.Text = z));
                 if (withPoint)
                 {
@@ -519,11 +536,12 @@ namespace WinUtilityTools
                     if (reason != null && !await WithoutPoint(reason)) return;
                     var parents = center.Parent as ScrollViewer; if (parents != null) parents.Content = null;
                 }
-                Overlay(Localization.T("Applying changes", "Wird angewendet"), center, stopper);
+                Overlay(Localization.T("Applying changes", "Wird angewendet"), center, stopper, enough);
                 foreach (var p in l)
                 {
                     if (halted) break;
                     var q = p; Accessibility.Say(step, Localization.T("Step ", "Schritt ") + (done + 1) + Localization.T(" of ", " von ") + l.Count + ": " + q.Name()); output.Text = " ";
+                    if (q.Wait != null) { var w = q.Wait; w.Begin(s => Dispatcher.BeginInvoke(new Action(() => remaining(w, s)))); }
                     try
                     {
                         await Task.Run(() => { q.Action(row); if (q.HistoryKind != null) BackupStore.Note(q.Name(), q.HistoryKind(), q.HistoryKey); });
@@ -531,12 +549,12 @@ namespace WinUtilityTools
                         Log.Write(Localization.T("Done: ", "Fertig: ") + q.Name() + ", " + q.Kind());
                     }
                     catch (Exception x) { Log.Write(Localization.T("Error: ", "Fehler: ") + q.Name() + ": " + x); if (x is OutdatedException) job.RemoveAll(y => y.K == q.K); error.Add(new KeyValuePair<QueueItem, string>(q, q.Name() + "\n" + x.Message)); }
-                    done++; bar.Value = done;
+                    waited(); done++; bar.Value = done;
                 }
             }
-            finally { busy = false; Gone(); LoadAll(); }
+            finally { busy = false; Gone(); Reload(); }
 
-            var traces = succeeded.Where(p => p.Trace != null).Select(p => p.Trace).ToList(); var leftovers = ask && withLeftovers && traces.Count > 0 ? await FindLeftovers(traces) : new List<UIElement>(); if (leftoversGone) { leftoversGone = false; LoadAll(); }
+            var traces = succeeded.Where(p => p.Trace != null).Select(p => p.Trace).ToList(); var leftovers = ask && withLeftovers && traces.Count > 0 ? await FindLeftovers(traces) : new List<UIElement>(); if (leftoversGone) { leftoversGone = false; Reload(); }
             var e = new StackPanel();
             e.Children.Add(Text(l.Count == 1 && error.Count == 0 ? l[0].Name() + Localization.T(": done.", ": erledigt.") : Localization.T("Applied " + succeeded.Count + " of " + Number(l.Count) + ".", succeeded.Count + " von " + Number(l.Count) + " angewendet.")));
             foreach (var x in error) { e.Children.Add(Box(x.Value)); if (x.Key.Page != null) e.Children.Add(PageButton(x.Key)); }
