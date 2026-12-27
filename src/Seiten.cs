@@ -170,7 +170,7 @@ namespace WinUtilityTools
         // iTunes und EarTrumpet gibt es auch im Store, WinGet ordnet diese Fassungen nicht zu.
         static readonly Dictionary<string, string> AppPakete = new Dictionary<string, string>
         {
-            { "Anthropic.Claude", "Claude" }, { "Microsoft.Teams", "MSTeams" }, { "SlackTechnologies.Slack", "com.tinyspeck.slackdesktop" }, { "AgileBits.1Password", "Agilebits.1Password" }, { "Proton.ProtonPass", "ProtonPass" },
+            { "Anthropic.Claude", "Claude" }, { "Microsoft.Teams", "MSTeams" }, { "SlackTechnologies.Slack", "com.tinyspeck.slackdesktop" }, { "Proton.ProtonPass", "ProtonPass" },
             { "M2Team.NanaZip", "40174MouriNaruto.NanaZip" }, { "File-New-Project.EarTrumpet", "40459File-New-Project.EarTrumpet" }, { "LocalSend.LocalSend", "11157TienDoNam.LocalSend" }, { "Apple.iTunes", "AppleInc.iTunes" }
         };
         internal static string AppPaket(string[] p, ICollection<string> da)
