@@ -114,6 +114,7 @@
   ["Gibbed.SteamAchievementManager","Steam Achievement Manager","Manage Steam achievements yourself, at your own risk","Steam-Erfolge selbst verwalten, auf eigenes Risiko"],
   ["github:krisgfx9/Wireless-Device-Battery-Monitor#^BatteryHub-Setup.*\\.exe$","BatteryHub","Battery level of wireless devices in the taskbar","Akkustand kabelloser Geräte in der Taskleiste"],
   ["github:LewisOrton/tailremote#^TailRemote-windows-x64-setup\\.exe$","TailRemote","Remote control in the browser, together with Tailscale","Fernsteuerung im Browser, zusammen mit Tailscale",null,"Tailscale.Tailscale"],
+  ["github:Hxze420/AirDeck#^AirDeck-Setup\\.exe$","AirDeck","Control your PC from your phone with buttons","Den PC mit Knöpfen auf dem Handy steuern"],
   ["github:PilzNagel/Sidekick-Monitor#Setup.*\\.exe$","Sidekick Monitor","Dashboard for your second screen","Dashboard für den zweiten Bildschirm"],
   ["Proton.ProtonPass","Proton Pass","Password manager from Proton","Passwort-Manager von Proton"],
   ["Dropbox.Dropbox","Dropbox","Cloud storage","Cloud-Speicher"],
