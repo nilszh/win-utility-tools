@@ -66,6 +66,13 @@ namespace WinUtilityTools
         static readonly JavaScriptSerializer S = new JavaScriptSerializer { MaxJsonLength = 20000000 };
         public static T Read<T>(string text) { return S.Deserialize<T>(text); }
         public static string Write(object o) { return S.Serialize(o); }
+        // For comparing. The order of the fields in Write can change while the program runs, because .NET fills its cache again after a garbage collection.
+        public static string Sorted(object o) { return Write(Sort(S.DeserializeObject(Write(o)))); }
+        static object Sort(object o)
+        {
+            var d = o as Dictionary<string, object>; if (d != null) return new SortedDictionary<string, object>(d.ToDictionary(x => x.Key, x => Sort(x.Value)), StringComparer.Ordinal);
+            var l = o as object[]; return l == null ? o : l.Select(Sort).ToArray();
+        }
 
         public static string Resource(string name)
         {

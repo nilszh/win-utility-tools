@@ -501,18 +501,18 @@ namespace WinUtilityTools
         }
 
         // Is everything demonstrably still or again as it is in the backup? What cannot be read counts as no.
-        static bool Unchanged(Leftover r, string text) { try { return Json.Write(BackUp(r)) == text; } catch (Exception x) { Log.Write(r.FullPath + ": " + x.Message); return false; } }
+        static bool Unchanged(Leftover r, string text) { try { return Json.Sorted(BackUp(r)) == text; } catch (Exception x) { Log.Write(r.FullPath + ": " + x.Message); return false; } }
 
         // Returns the key for the history or null if the recycle bin is the backup.
         static string Remove(Leftover r)
         {
             if (r.Kind == LeftoverKind.Ordner || r.Kind == LeftoverKind.Verknuepfung) { toRecycleBin(r.FullPath); return null; }
             var id = "rest-" + Guid.NewGuid().ToString("N"); if (r.Kind == LeftoverKind.Autostart) { Startup.Delete(r.Start, id); return "l:" + id; }
-            var s = BackUp(r); var text = Json.Write(s); BackupStore.Put(id, s);
+            var s = BackUp(r); var text = Json.Sorted(s); BackupStore.Put(id, s);
             try
             {
                 // The backup has to be readable and still match exactly what is there now.
-                var back = BackupStore.Fetch<LeftoverBackup>(id); if (back == null || Json.Write(back) != text) throw new UserError("The backup is faulty. Nothing was deleted here.", "Die Sicherung ist fehlerhaft. Hier wurde nichts gelöscht."); if (Json.Write(BackUp(r)) != text) throw Missing();
+                var back = BackupStore.Fetch<LeftoverBackup>(id); if (back == null || Json.Sorted(back) != text) throw new UserError("The backup is faulty. Nothing was deleted here.", "Die Sicherung ist fehlerhaft. Hier wurde nichts gelöscht."); if (Json.Sorted(BackUp(r)) != text) throw Missing();
                 try
                 {
                     if (r.Kind == LeftoverKind.Schluessel) treeGone(r.Root, r.Sub); else if (r.Kind == LeftoverKind.Dienst) serviceGone(r.Sub); else if (r.Kind == LeftoverKind.Regel) ruleGone(r.Sub); else r.Task.Delete();
