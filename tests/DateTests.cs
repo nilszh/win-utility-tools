@@ -116,6 +116,9 @@ namespace WinUtilityTools
         // "Reload" on the "Uninstall" page. The PC is simulated, the window stays invisible.
         static void ReloadPage()
         {
+            // Clicks come from the test here, not from the message loop. Without this, loading would continue on another thread.
+            System.Threading.SynchronizationContext.SetSynchronizationContext(new System.Windows.Threading.DispatcherSynchronizationContext());
+            ValueStore.Write(MainWindow.Settings, "Sprache", Localization.German ? "de" : "en"); // a new window reads the language from here
             string reload = T("Reload", "Neu laden"), reading = T("Reading installed programs", "Installierte Programme werden gelesen"), newest = T("Newest first", "Neueste zuerst"); var location = MainWindow.Settings; ValueStore.Delete(location, "Reihenfolge"); var spoken = Accessibility.Spoken; var heard = new List<string>();
             Func<string, ArpEntry> arp = n => new ArpEntry { Arp = @"ARP\User\X64\" + n, Name = n, Version = "1", Vendor = "x", Gone = "x" }; var entries = new List<ArpEntry> { arp("Probe Alt"), arp("Probe Bleibt"), arp("Anderes") }; var packages = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Claude" }; int reads = 0; Exception fails = null;
             var f = new MainWindow { saveGroups = false }; var content = (FrameworkElement)f.Content; f.updates = new List<AppUpdate>(); var updates = f.updates;

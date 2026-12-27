@@ -21,3 +21,11 @@
   - Reload and search buttons: round arrow instead of text
   - Website: changelog fits the reload button
   - Session log: reload symbol
+
+## Addendum 27-12-2026 22:47:58
+
+- **Problem:** The full run on GitHub for c6765d8 failed in `ReloadPage` and stopped with "a different thread owns it".
+- **Cause:** Only the test. It neither set the dispatcher context nor stored the language for its window. In the short run `leftovers` another test had done both before it.
+- **Solution:** `ReloadPage` sets both itself. New short run `output\Tests.exe reload`, which runs only this test. WUT itself is unchanged.
+- **Tests:** `reload` stopped with the same error before, and passes three times in a row now: 320 passed, 0 failed.
+- **Changed files:** tests/DateTests.cs, tests/Tests.cs
