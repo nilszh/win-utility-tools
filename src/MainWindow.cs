@@ -219,6 +219,16 @@ namespace WinUtilityTools
             return b;
         }
 
+        Path ReloadGlyph() { return Picture(Info["Programm-Updates"].Icon, 14); }
+        // For buttons that only load or search again: the round arrow instead of the text. The text stays as hint and as name for the screen reader.
+        Button ReloadButton(string name, Action a)
+        {
+            var i = ReloadGlyph(); ColorOf(i, Shape.StrokeProperty, "Text"); i.HorizontalAlignment = HorizontalAlignment.Center;
+            // The invisible line of text makes the button exactly as high as the text buttons next to it.
+            var line = Text(" "); line.Visibility = Visibility.Hidden; var g = new Grid(); g.Children.Add(line); g.Children.Add(i);
+            var b = Button(null, a); b.Content = g; b.ToolTip = name; AutomationProperties.SetName(b, name); return b;
+        }
+
         static Border Marker(string s, int risk)
         {
             var t = Text(s, risk == 2 ? "Red" : "Yellow", true); t.FontSize = 12;

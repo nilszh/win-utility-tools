@@ -749,7 +749,7 @@ namespace WinUtilityTools
                     var z = Row(IconOf(x.IconImage ?? x.K, x.Name), x.Name, am, 0, v); var c = CheckBox(x.K, (x.Name + " " + x.Version).Trim() + (am == null ? "" : ", " + am), z, () => ItemRemove(x));
                     if (x.Pinned) { c.IsEnabled = false; Gray(z); } i.Children.Add(c);
                 }
-            }, SortChoice(), Button(Localization.T("Reload", "Neu laden"), ReloadPrograms));
+            }, SortChoice(), ReloadButton(Localization.T("Reload", "Neu laden"), ReloadPrograms));
         }
         // Next to the search box. Only the list is filled anew: search, queued items and focus stay.
         FrameworkElement SortChoice()
@@ -769,7 +769,7 @@ namespace WinUtilityTools
             Header(Page("Programm-Updates"), Localization.T("New versions of programs that WinGet knows or that come from GitHub.", "Neue Versionen für Programme, die WinGet kennt oder die von GitHub kommen."));
             if (!Status(content, "Programm-Updates", updates != null, Localization.T("Checking for updates …", "Es wird nach Updates gesucht …"))) return;
             foreach (var g in updatesPending.GroupBy(x => x.Reason.Message)) content.Children.Add(Box(Localization.T("Not checked on GitHub: ", "Auf GitHub nicht geprüft: ") + string.Join(", ", g.Select(x => x.Name)) + ".\n" + g.Key));
-            var fresh = Button(Localization.T("Check again", "Neu suchen"), () => LoadAll(true));
+            var fresh = ReloadButton(Localization.T("Check again", "Neu suchen"), () => LoadAll(true));
             if (updates.Count == 0) { fresh.Margin = new Thickness(0, 0, 0, 12); fresh.HorizontalAlignment = HorizontalAlignment.Left; content.Children.Add(fresh); content.Children.Add(EmptyNote(updatesPending.Count > 0 ? Localization.T("All other programs are up to date.", "Sonst sind alle Programme auf dem neuesten Stand.") : Localization.T("All programs are up to date.", "Alle Programme sind auf dem neuesten Stand."))); return; }
             var k = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 12) };
             var all = Button(Localization.T("Select all", "Alle auswählen"), () => { foreach (var u in updates) Remember(ItemUpdate(u)); Draw(); }, "Primary"); all.Margin = new Thickness(0); k.Children.Add(all);
@@ -1080,7 +1080,7 @@ namespace WinUtilityTools
             })));
             SizeChoice(choice, add); AccessibilityChoice();
             i = Section(content, Localization.T("Updates", "Updates"));
-            var button = newVersion != null ? Button(Localization.T("Update now", "Jetzt aktualisieren"), () => { var y = SwitchTo(newVersion); }, "Primary") : Button(Localization.T("Check for updates", "Nach Updates suchen"), () => { var y = SearchUpdate(true); });
+            var button = newVersion != null ? Button(Localization.T("Update now", "Jetzt aktualisieren"), () => { var y = SwitchTo(newVersion); }, "Primary") : ReloadButton(Localization.T("Check for updates", "Nach Updates suchen"), () => { var y = SearchUpdate(true); });
             i.Children.Add(Card(Row(null, "Version " + current, updateState != null ? updateState() : Localization.T("New versions come from GitHub.", "Neue Versionen kommen von GitHub."), 0, button)));
             var auto = new CheckBox { Style = (Style)FindResource("Switch"), IsChecked = SearchOnStart }; AutomationProperties.SetName(auto, Localization.T("Check for updates at startup", "Beim Start nach Updates suchen"));
             auto.Click += (o, e) => ValueStore.Write(Settings, "UpdateSuche", auto.IsChecked == true ? "an" : "aus");

@@ -145,11 +145,41 @@ namespace WinUtilityTools
                 foreach (var size in new[] { f.MinWidth - 16, 1000, 1240 })
                 {
                     for (int i = 0; i < 3; i++) { content.Measure(new Size(size, 700)); content.Arrange(new Rect(0, 0, size, 700)); content.UpdateLayout(); }
-                    Func<FrameworkElement, Rect> at = x => x.TransformToAncestor(content).TransformBounds(new Rect(x.RenderSize)); var parts = All<Button>(content).Where(x => x.Content as string == reload || x.Content as string == newest || x.Content as string == "Name").Select(x => at(x)).Concat(All<TextBox>(content).Select(x => at(x))).ToList();
+                    Func<FrameworkElement, Rect> at = x => x.TransformToAncestor(content).TransformBounds(new Rect(x.RenderSize)); var parts = All<Button>(content).Where(x => AutomationProperties.GetName(x) == reload || x.Content as string == newest || x.Content as string == "Name").Select(x => at(x)).Concat(All<TextBox>(content).Select(x => at(x))).ToList();
                     Is(parts.Count == 4 && parts.All(x => x.Width > 20 && x.Right <= size - 20) && parts.Last().Width > 150 && !parts.Any(x => parts.Any(y => x != y && x.IntersectsWith(y))), "row fits, width " + size + ": " + string.Join(" / ", parts));
                 }
             }
             finally { f.Close(); ValueStore.Delete(location, "Reihenfolge"); }
+            ReloadGlyphs();
+        }
+
+        // Buttons that only load or search again show the round arrow of the search button at the bottom left. Name and hint keep the text.
+        static void ReloadGlyphs()
+        {
+            var f = new MainWindow { saveGroups = false }; var content = (FrameworkElement)f.Content; string again = T("Check again", "Neu suchen"), search = T("Check for updates", "Nach Updates suchen");
+            Func<Button, System.Windows.Shapes.Path> glyph = b => All<System.Windows.Shapes.Path>(b).SingleOrDefault();
+            Func<string, Button> find = n => All<Button>(content).SingleOrDefault(x => !IsRound(x) && x.Visibility == Visibility.Visible && (AutomationProperties.GetName(x) == n || x.Content as string == n));
+            Action<string, string, string> check = (page, name, beside) =>
+            {
+                foreach (var size in Accessibility.Levels) foreach (var contrast in size == 100 ? new[] { false, true } : new[] { false })
+                {
+                    f.SetSize(size, false); f.SetAccessibility(contrast, null, null, false); f.Open(page);
+                    for (int i = 0; i < 3; i++) { content.Measure(new Size(1240 * size / 100.0, 800)); content.Arrange(new Rect(0, 0, 1240 * size / 100.0, 800)); content.UpdateLayout(); }
+                    var wo = page + ", " + size + "%" + (contrast ? ", contrast" : ""); var b = find(name); Is(b != null, "reload button: " + wo); if (b == null) continue;
+                    var g = glyph(b); var model = glyph(All<Button>(content).Single(IsRound)); Is(g != null && g.Data.ToString() == model.Data.ToString() && g.ActualWidth == model.ActualWidth && Tint(g.Stroke) == Tint((Brush)f.Resources["Text"]), "same glyph as at the bottom left, in the text color: " + wo);
+                    Is(b.ToolTip as string == name && AutomationProperties.GetName(b) == name && !All<TextBlock>(b).Any(t => t.Visibility == Visibility.Visible), "text only as hint and name: " + wo);
+                    Is(b.IsEnabled && b.IsTabStop && b.Focusable && b.FocusVisualStyle == f.FindResource("Focus"), "keyboard and visible focus: " + wo);
+                    var other = find(beside); Is(other != null && other.ActualHeight > 20 && Math.Abs(b.ActualHeight - other.ActualHeight) < .5, "as high as “" + beside + "”: " + wo + ": " + b.ActualHeight + " / " + (other == null ? 0 : other.ActualHeight));
+                }
+            };
+            try
+            {
+                f.onThisPc = new List<InstalledApp>(); f.presentApps = new HashSet<string>(); f.installed = new HashSet<string>(); f.updates = new List<AppUpdate> { new AppUpdate { Name = "Probe", Id = "Probe.Probe", Old = "1", New = "2" } };
+                check("Deinstallieren", T("Reload", "Neu laden"), T("Sort by name", "Nach Name sortieren")); check("Programm-Updates", again, T("Select all", "Alle auswählen")); check("Einstellungen", search, T("Open the logs folder", "Protokollordner öffnen"));
+                f.updates = new List<AppUpdate>(); f.Open("Programm-Updates"); content.UpdateLayout(); var alone = find(again); Is(alone != null && glyph(alone) != null && alone.HorizontalAlignment == HorizontalAlignment.Left, "round arrow without a find too");
+                f.newVersion = Rel("v99.0.0"); f.Open("Einstellungen"); content.UpdateLayout(); var now = find(T("Update now", "Jetzt aktualisieren")); Is(now != null && now.Content is string && find(search) == null, "“Update now” stays text");
+            }
+            finally { f.Close(); }
         }
 
         static void DatePage(MainWindow f, string image)

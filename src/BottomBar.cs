@@ -115,7 +115,7 @@ namespace WinUtilityTools
             version = new Button { Content = d, Style = (Style)FindResource("Nav"), HorizontalContentAlignment = HorizontalAlignment.Stretch, Margin = new Thickness(8, 0, 8, 0) };
             version.Click += (o, e) => OpenMenu();
             // The search button lies next to the menu arrow above the version, not inside it. So a click on it does not open the menu.
-            searchFor = new Button { Content = searchGlyph = Picture(Info["Programm-Updates"].Icon, 14), Style = (Style)FindResource("Round"), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 40, 0) };
+            searchFor = new Button { Content = searchGlyph = ReloadGlyph(), Style = (Style)FindResource("Round"), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 40, 0) };
             searchFor.Click += (o, e) => { var x = SearchUpdate(true); };
             var top = new Grid(); top.Children.Add(version); top.Children.Add(searchFor);
             gearGlyph = Picture(Info["Einstellungen"].Icon, 18); gear = new NavButton { HorizontalAlignment = HorizontalAlignment.Right }; IconButton(gear, gearGlyph); gear.Click += (o, e) => Go("Einstellungen");
