@@ -1,6 +1,6 @@
 # Choose leftovers one by one, remove AirDeck without a window
 
-**As of:** 27-12-2026 21:26:00
+**As of:** 27-12-2026 21:39:00
 
 - **Topic:** After uninstalling, WUT should show what is left and where, and let every part of it be chosen on its own. AirDeck should be removed without opening its window. Test build 0.10.0, not published.
 - **Before:**
@@ -21,15 +21,29 @@
   - Right after the search WUT remembers a fingerprint of every file, folder, key and value. Only what still matches is deleted. New, changed or protected things and links stay and are listed.
   - Files and folders go to the Recycle Bin. Chosen keys and values of one leftover go into one backup in the history. The backup format is unchanged, so old backups can still be read.
   - The new search right before, the block list, the check for other programs and the restore point apply to parts as well.
+- **Waiting after removing:** After closing AirDeck's window Nils only saw the step and a question for up to 60 seconds, without a button.
+  - After 3 seconds there is now "Stop waiting", also with a single step, plus a moving bar and the remaining time. Escape does the same.
+  - Stopping shows the existing message "The program is still there" at once. The program stays queued, and WUT ends nothing.
+  - Screen readers hear the question and the time once, not every second.
+  - The time is not shortened automatically. There is no reliable sign that an uninstaller is done: some continue in a copy of themselves or in the Windows Installer service after they have reported back.
+- **Reload on the "Uninstall" page:** New button "Reload" next to the order.
+  - It reads the installed programs and apps anew, not updates, restore points and everything else that `LoadAll` loads.
+  - Search text, order, focus and valid check marks stay. Programs that are gone drop out of the selection.
+  - While it reads, the list says so, and further clicks do nothing. If the space is too narrow, the row wraps.
 - **Changed behavior:** A chosen folder that contains a link, or something new or changed, no longer goes as a whole. The unchanged parts go, the rest stays and is reported.
-- **Changed files:** src/SilentUninstall.cs (new), src/LeftoverParts.cs (new), src/Leftovers.cs, src/LeftoversPage.cs, src/Pages.cs, src/Style.xaml, src/System.cs, tests/LeftoversTests.cs, tests/LeftoverPartsTests.cs (new), README.md, README.de.md
-- **Tests:** Built without a warning. One after the other: `leftovers` 8879 passed, `winget` 16889 passed, `unelevated` 8497 passed, 0 failed each. Programs, folders and keys are samples, launches and the restore point are simulated.
+- **Changed files:** src/SilentUninstall.cs (new), src/LeftoverParts.cs (new), src/Leftovers.cs, src/LeftoversPage.cs, src/Pages.cs, src/Style.xaml, src/System.cs, src/MainWindow.cs, tests/LeftoversTests.cs, tests/LeftoverPartsTests.cs (new), tests/DateTests.cs, tests/Tests.cs, README.md, README.de.md
+- **Tests:** Built without a warning. One after the other: `leftovers` 8997 passed, `winget` 16923 passed, `unelevated` 8531 passed, 0 failed each. Programs, folders and keys are samples, launches and the restore point are simulated.
 - **Not checked:**
   - AirDeck was not really removed. Its real uninstall entry was only read and matches the list.
   - Deleting with a real restore point and administrator rights. The Recycle Bin is simulated in the new tests, except for one case in which nothing may be moved.
+  - Waiting for a real uninstaller, and "Reload" after a real change outside of WUT.
   - The appearance (no picture tests, as requested) and the full core test.
-- **Test build:** `output\WinUtilityTools.exe` was locked by an open WUT. The build is in `output\0.10.0`, made from a copy of the same files.
+- **Test build:** `output\WinUtilityTools.exe` was locked by an open WUT. The build is in `output\0.10.0`, made from a copy of the committed files.
 - **Steps for Nils:** Close the open WUT, start `output\0.10.0\WinUtilityTools.exe` and try it with a program that is no longer needed.
 - **Commits:** (local, not pushed)
   - Uninstall: choose leftovers one by one, remove AirDeck without a window
   - Session log: choosing leftovers
+  - Uninstall: show the remaining time and let the user stop waiting
+  - Tests: make the waiting test independent of the PC's speed
+  - Uninstall: button to reload the installed programs
+  - Session log: waiting and reloading
