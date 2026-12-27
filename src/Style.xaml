@@ -251,9 +251,16 @@
         <Trigger Property="IsChecked" Value="True">
           <Setter TargetName="k" Property="Background" Value="{DynamicResource Accent}"/><Setter TargetName="k" Property="BorderBrush" Value="{DynamicResource Accent}"/><Setter TargetName="h" Property="Visibility" Value="Visible"/>
         </Trigger>
+        <!-- Only a part is chosen: a dash. -->
+        <Trigger Property="IsChecked" Value="{x:Null}">
+          <Setter TargetName="k" Property="Background" Value="{DynamicResource Accent}"/><Setter TargetName="k" Property="BorderBrush" Value="{DynamicResource Accent}"/><Setter TargetName="h" Property="Visibility" Value="Visible"/><Setter TargetName="h" Property="Data" Value="M4,8 L12,8"/>
+        </Trigger>
         <MultiTrigger><MultiTrigger.Conditions><Condition Property="Tag" Value="gone"/><Condition Property="IsMouseOver" Value="True"/></MultiTrigger.Conditions><Setter TargetName="k" Property="BorderBrush" Value="{DynamicResource Red}"/></MultiTrigger>
         <MultiTrigger><MultiTrigger.Conditions><Condition Property="Tag" Value="gone"/><Condition Property="IsChecked" Value="True"/></MultiTrigger.Conditions>
           <Setter TargetName="k" Property="Background" Value="{DynamicResource Red}"/><Setter TargetName="k" Property="BorderBrush" Value="{DynamicResource Red}"/><Setter TargetName="h" Property="Stroke" Value="{DynamicResource OnRed}"/><Setter TargetName="h" Property="Data" Value="M4.2,4.2 L11.8,11.8 M11.8,4.2 L4.2,11.8"/>
+        </MultiTrigger>
+        <MultiTrigger><MultiTrigger.Conditions><Condition Property="Tag" Value="gone"/><Condition Property="IsChecked" Value="{x:Null}"/></MultiTrigger.Conditions>
+          <Setter TargetName="k" Property="Background" Value="{DynamicResource Red}"/><Setter TargetName="k" Property="BorderBrush" Value="{DynamicResource Red}"/><Setter TargetName="h" Property="Stroke" Value="{DynamicResource OnRed}"/>
         </MultiTrigger>
         <Trigger Property="IsEnabled" Value="False"><Setter TargetName="k" Property="Opacity" Value="{DynamicResource Dim}"/></Trigger>
       </ControlTemplate.Triggers>

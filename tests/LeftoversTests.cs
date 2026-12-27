@@ -34,7 +34,7 @@ namespace WinUtilityTools
             var o = Path.Combine(Leftovers.Normal(Path.GetTempPath()), "wut-reste-" + Guid.NewGuid().ToString("N").Substring(0, 8)); foreach (var x in new[] { "PF", "Daten", "Local", "Roaming", @"Start\Autostart" }) Directory.CreateDirectory(o + "\\" + x);
             var service = Leftovers.serviceGone; var rule = Leftovers.ruleGone; var all = Leftovers.all; var bin = Leftovers.toRecycleBin; var storage = Startup.Storage; Startup.Storage = o + @"\Ablage";
             Leftovers.serviceGone = n => { using (var k = Registry.CurrentUser.OpenSubKey(RB.Substring(5) + @"\Dienste", true)) k.DeleteSubKeyTree(n); }; Leftovers.ruleGone = n => RegistryAccess.DeleteValue(RB + @"\Regeln", n); Leftovers.all = () => new List<ArpEntry>(); Leftovers.toRecycleBin = p => { throw new InvalidOperationException("No recycle bin in the test."); };
-            try { LeftoverNames(); LeftoverBlocks(); LeftoverHits(o); LeftoverNeighbors(o); LeftoverLinked(o); LeftoverBackup(o); LeftoverCancel(o); LeftoverDelete(o); LeftoverTasks(); LeftoverBin(o); LeftoverWindow(); }
+            try { LeftoverNames(); LeftoverBlocks(); LeftoverHits(o); LeftoverNeighbors(o); LeftoverLinked(o); LeftoverBackup(o); LeftoverCancel(o); LeftoverDelete(o); LeftoverTasks(); LeftoverBin(o); LeftoverWindow(); LeftoverTree(); LeftoverFiles(o); LeftoverKeys(o); LeftoverLimit(o); LeftoverSelection(o); SilentRemoval(o); LeftoverQuiet(o); }
             finally
             {
                 Leftovers.serviceGone = service; Leftovers.ruleGone = rule; Leftovers.all = all; Leftovers.toRecycleBin = bin; Startup.Storage = storage;
@@ -67,7 +67,9 @@ namespace WinUtilityTools
         }
 
         static string Show(List<Leftover> l, string o) { return string.Join("; ", l.Select(r => r.Kind + (r.Safe ? "! " : "? ") + r.FullPath.Replace(o, "").Replace(RB, "")).OrderBy(x => x, StringComparer.Ordinal)); }
-        static List<Leftover> Lookup(string o, Trace s, params ArpEntry[] others) { return Leftovers.Search(new[] { s }, SampleLocations(o), others.ToList(), () => { }); }
+        static List<Leftover> Lookup(string o, Trace s, params ArpEntry[] others) { return Seen(Leftovers.Search(new[] { s }, SampleLocations(o), others.ToList(), () => { })); }
+        // As in the window: how everything looks is remembered right after the search.
+        static List<Leftover> Seen(List<Leftover> l) { foreach (var r in l) Leftovers.Look(r, () => { }); return l; }
 
         static void LeftoverHits(string o)
         {
@@ -159,8 +161,8 @@ namespace WinUtilityTools
             foreach (var x in new[] { new LeftoverBackup { Art = "Schluessel", Wurzel = B, Unter = "Woanders" }, new LeftoverBackup { Art = "Schluessel", Wurzel = RB + @"\HKCU", Unter = @"Microsoft\x" }, new LeftoverBackup { Art = "Dienst", Wurzel = B, Unter = "Woanders" }, new LeftoverBackup { Art = "Schluessel", Wurzel = RB + @"\HKCU", Unter = "Gut" } }) { x.Schluessel = new List<KeyOld> { new KeyOld { Unter = x.Unter == "Gut" ? "Woanders" : x.Unter } }; BackupStore.Put("rest-boese", x); Is(Throws(() => Leftovers.Fetch("rest-boese", locations)) != null && !RegistryAccess.Exists(B + @"\Woanders") && !RegistryAccess.Exists(RB + @"\HKCU\Woanders") && !RegistryAccess.Exists(RB + @"\HKCU\Microsoft"), "invalid backup rejected: " + x.Art + " " + x.Unter); } BackupStore.Delete("rest-boese");
 
             // If something cannot be backed up, it stays: too large, or a link to another key.
-            RegistryAccess.WriteRaw(p, "gross", new RawValue { Kind = 3, Data = new byte[2200000] }); e = Leftovers.Delete(new List<Trace> { s }, l, locations, n => { }, z => { }); Is(e.Gone == 0 && e.Error.Count == 1 && RegistryAccess.ReadRaw(p, "gross").Data.Length == 2200000, "too large for the backup: stays"); RegistryAccess.DeleteValue(p, "gross");
-            RegistryAccess.Write(p + @"\tief", "SymbolicLinkValue", "x", RegistryValueKind.String); e = Leftovers.Delete(new List<Trace> { s }, l, locations, n => { }, z => { }); Is(e.Gone == 0 && e.Error.Count == 1 && RegistryAccess.Exists(p + @"\tief\ä ß 漢"), "link in the key: stays"); using (var k = Registry.CurrentUser.OpenSubKey(RB.Substring(5) + @"\HKCU", true)) k.DeleteSubKeyTree("Sicherprobe");
+            RegistryAccess.WriteRaw(p, "gross", new RawValue { Kind = 3, Data = new byte[2200000] }); Seen(l); e = Leftovers.Delete(new List<Trace> { s }, l, locations, n => { }, z => { }); Is(e.Gone == 0 && e.Error.Count == 1 && RegistryAccess.ReadRaw(p, "gross").Data.Length == 2200000, "too large for the backup: stays"); RegistryAccess.DeleteValue(p, "gross");
+            RegistryAccess.Write(p + @"\tief", "SymbolicLinkValue", "x", RegistryValueKind.String); Seen(l); e = Leftovers.Delete(new List<Trace> { s }, l, locations, n => { }, z => { }); Is(e.Gone == 0 && e.Error.Count == 1 && RegistryAccess.Exists(p + @"\tief\ä ß 漢"), "link in the key: stays"); using (var k = Registry.CurrentUser.OpenSubKey(RB.Substring(5) + @"\HKCU", true)) k.DeleteSubKeyTree("Sicherprobe");
         }
 
         // The deletion breaks off in the middle, once it can be written back, once it cannot.
@@ -175,11 +177,11 @@ namespace WinUtilityTools
             var s = Remembered(Arp("a", "Abbruchprobe", "")); var traces = new List<Trace> { s }; var l = Lookup(o, s); Is(l.Count == 1, "sample key found"); var history = BackupStore.History().Count; LeftoverResult e; string before;
             // "b" cannot be deleted, "a" is already gone by then and comes back at once.
             ban(p + @"\b", System.Security.AccessControl.RegistryRights.Delete, true);
-            try { before = Image(p); e = Leftovers.Delete(traces, l, locations, n => { }, z => { }); } finally { ban(p + @"\b", System.Security.AccessControl.RegistryRights.Delete, false); }
+            try { before = Image(p); Seen(l); e = Leftovers.Delete(traces, l, locations, n => { }, z => { }); } finally { ban(p + @"\b", System.Security.AccessControl.RegistryRights.Delete, false); }
             Is(e.Gone == 0 && e.Error.Count == 1 && Image(p) == before && BackupStore.History().Count == history, "broken off and completely written back: no backup stays: " + string.Join("|", e.Error));
             // Writing back fails too: "a" is missing, the backup has to stay.
             var old = Leftovers.treeGone; Leftovers.treeGone = (w, u) => { using (var k = Registry.CurrentUser.OpenSubKey(p.Substring(5), true)) k.DeleteSubKeyTree("a"); ban(p, System.Security.AccessControl.RegistryRights.CreateSubKey, true); throw new InvalidOperationException("Probe 44."); };
-            try { e = Leftovers.Delete(traces, l, locations, n => { }, z => { }); } finally { Leftovers.treeGone = old; ban(p, System.Security.AccessControl.RegistryRights.CreateSubKey, false); }
+            Seen(l); try { e = Leftovers.Delete(traces, l, locations, n => { }, z => { }); } finally { Leftovers.treeGone = old; ban(p, System.Security.AccessControl.RegistryRights.CreateSubKey, false); }
             var v = BackupStore.History()[0]; var id = (v.Schluessel ?? "x:").Substring(2); Is(e.Gone == 0 && !RegistryAccess.Exists(p + @"\a") && RegistryAccess.Exists(p + @"\b") && BackupStore.History().Count == history + 1 && v.Name == p && v.Schluessel.StartsWith(Leftovers.Ident) && Leftovers.BackedUp(id) != null, "half deleted: backup stays and is in the history");
             Is(e.Error.Single().Contains("Probe 44.") && e.Error.Single().Contains(T("could not be put back completely", "nicht ganz zurückschreiben")) && e.Error.Single().Contains(T("in the history", "im Verlauf")), "both errors are stated: " + e.Error.Single());
             // Adding overwrites nothing that is different by now, and then keeps the backup.
@@ -253,7 +255,7 @@ namespace WinUtilityTools
                 f.findLeftovers = (l, p) => new List<Leftover>(); var a = f.FindLeftovers(sp); Is(end(a) && text(a.Result) == T("No leftovers found.", "Keine Reste gefunden."), "a short sentence without finds");
                 f.findLeftovers = (l, p) => { while (true) { p(); System.Threading.Thread.Sleep(5); } }; a = f.FindLeftovers(sp); wait(T("Cancel", "Abbrechen")); Press(f, T("Cancel", "Abbrechen")); Is(end(a) && text(a.Result).Contains(T("not completed", "nicht beendet")) && delete == 0, "search cancelled");
                 f.findLeftovers = (l, p) => three(); a = f.FindLeftovers(sp); var keep = T("Keep all", "Alle behalten"); wait(keep); Put(f); var h = new[] { @"C:\Probe\sicher", "Treiber", @"HKCU\Software\unsicher" }.Select(n => Choice(f, n)).ToArray();
-                Is(h.All(x => x != null) && h[0].IsChecked == true && h[1].IsChecked == false && !h[1].IsEnabled && h[2].IsChecked == false && h[2].IsEnabled, "only safe ones are preselected"); Is(h.All(x => AutomationProperties.GetHelpText(x).Contains("Probegrund.")) && Reads(f, T("saved games", "Spielstände")) && Reads(f, T("under 1 MB", "unter 1 MB")), "reason, size and hint"); Press(f, keep); Is(end(a) && delete == 0 && text(a.Result).Contains(T("were kept", "wurden behalten")), "keep all deletes nothing");
+                Is(h.All(x => x != null) && h[0].IsChecked == true && h[1].IsChecked == false && !h[1].IsEnabled && h[2].IsChecked == false && h[2].IsEnabled, "only safe ones are preselected"); Is(h.All(x => AutomationProperties.GetHelpText(x).Contains("Probegrund.")) && Reads(f, T("saved games", "Spielstände")) && Reads(f, "0 KB"), "reason, size and hint"); Press(f, keep); Is(end(a) && delete == 0 && text(a.Result).Contains(T("were kept", "wurden behalten")), "keep all deletes nothing");
                 a = f.FindLeftovers(sp); wait(keep); Press(f, @"C:\Probe\sicher"); var go = SearchButton(f, T("Delete selected (0)", "Ausgewählte löschen (0)")); Is(go != null && !go.IsEnabled, "disabled without a selection"); Press(f, @"C:\Probe\sicher"); Press(f, @"HKCU\Software\unsicher"); Press(f, T("Delete selected (2)", "Ausgewählte löschen (2)"));
                 Is(end(a) && delete == 1 && chosen.Count == 2 && chosen.All(r => r.ShowOnly == null) && text(a.Result).Contains(T("Recycle Bin", "Papierkorb")) && text(a.Result).Contains("Probefehler 44"), "exactly the selection is deleted, errors are reported");
                 f.deleteLeftovers = (l, w, z) => { throw new UserError("Probe 45.", "Probe 45."); }; a = f.FindLeftovers(sp); wait(keep); Press(f, T("Delete selected (1)", "Ausgewählte löschen (1)")); wait(T("Close", "Schließen")); Is(Reads(f, "Probe 45."), "failed point is reported"); Press(f, T("Close", "Schließen")); Is(end(a) && text(a.Result).Contains(T("No leftovers were deleted", "keine Reste gelöscht")), "after that it goes to the final dialog");

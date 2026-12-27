@@ -43,7 +43,7 @@ WUT starts in English. To switch to German, click the gear in the lower left (**
 
 - **Overview and Hardware:** motherboard, graphics card, processor, memory, and more, with a button that opens the manufacturer's driver page
 - **Programs:** install and update through WinGet or the Microsoft Store, a few directly from GitHub or the manufacturer. Save your selection to a file and load it again. Programs you already have are grayed out.
-- **Uninstall:** every program on your PC, including those that are not in the list. If you want, WUT then looks for leftovers such as folders, registry keys, shortcuts, and services. Only what clearly belongs to the program is preselected. WUT deletes leftovers only after creating a fresh restore point. Folders and shortcuts go to the Recycle Bin, other entries can be restored from the history.
+- **Uninstall:** every program on your PC, including those that are not in the list. If you want, WUT then looks for leftovers such as folders, registry keys, shortcuts, and services. You choose what goes, down to a single file or registry value. Only what clearly belongs to the program is preselected. WUT deletes leftovers only after creating a fresh restore point. Folders and shortcuts go to the Recycle Bin, other entries can be restored from the history.
 - **Tweaks:** privacy, ads, File Explorer, taskbar, games, and system
 - **Startup:** choose what starts with Windows. Broken entries, for example ones whose program is gone, are marked and can be cleaned up together. You can delete any entry and bring it back from the history.
 - **Windows apps, Windows Update, Tools, and Cleanup**

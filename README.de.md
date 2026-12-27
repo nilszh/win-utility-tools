@@ -43,7 +43,7 @@ WUT startet auf Englisch. Für Deutsch klickst du unten links auf das Zahnrad (*
 
 - **Übersicht und Hardware:** Mainboard, Grafikkarte, Prozessor, RAM und mehr, mit Knopf zur Treiberseite des Herstellers
 - **Programme:** installieren und aktualisieren über WinGet oder den Microsoft Store, einige direkt von GitHub oder vom Hersteller. Auswahl als Datei speichern und laden. Was schon installiert ist, ist ausgegraut.
-- **Deinstallieren:** alle Programme auf dem PC, auch solche, die nicht in der Liste stehen. Auf Wunsch sucht WUT danach nach Resten wie Ordnern, Registry-Schlüsseln, Verknüpfungen und Diensten. Vorausgewählt ist nur, was sicher zum Programm gehört. Gelöscht wird nur mit einem frischen Wiederherstellungspunkt. Ordner und Verknüpfungen kommen in den Papierkorb, andere Einträge holst du über den Verlauf zurück.
+- **Deinstallieren:** alle Programme auf dem PC, auch solche, die nicht in der Liste stehen. Auf Wunsch sucht WUT danach nach Resten wie Ordnern, Registry-Schlüsseln, Verknüpfungen und Diensten. Du wählst aus, was weg soll, bis hin zu einzelnen Dateien und Registry-Werten. Vorausgewählt ist nur, was sicher zum Programm gehört. Gelöscht wird nur mit einem frischen Wiederherstellungspunkt. Ordner und Verknüpfungen kommen in den Papierkorb, andere Einträge holst du über den Verlauf zurück.
 - **Tweaks:** Datenschutz, Werbung, Explorer, Taskleiste, Spiele und System
 - **Autostart:** festlegen, was mit Windows startet. Defekte Einträge, deren Programm zum Beispiel fehlt, sind markiert und lassen sich zusammen aufräumen. Jeden Eintrag kannst du löschen und über den Verlauf zurückholen.
 - **Windows-Apps, Windows Update, Werkzeuge und Aufräumen**

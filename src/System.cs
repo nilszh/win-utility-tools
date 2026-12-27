@@ -206,16 +206,17 @@ namespace WinUtilityTools
         public static void Remove(string arp, Action<string> z) { Remove(arp, z, InstalledApps.Exists, System.Threading.Thread.Sleep); }
         internal static void Remove(string arp, Action<string> z, Func<string, bool> exists, Action<int> pause)
         {
-            var r = Invoke(RemoveCommand(arp), null, z);
+            var command = RemoveCommand(arp); var r = SilentUninstall.Run(arp, z); var silent = r != null; if (!silent) r = Invoke(command, null, z);
             // Some programs report back before they are gone. What counts is whether the entry disappears.
-            for (int i = 0; r.Code == 0 && i < 60 && exists(arp); i++)
+            for (int i = 0; r.Code == 0 && i < (silent ? 10 : 60) && exists(arp); i++)
             {
-                if (i == 3) z(Localization.T("Is a window of the program open? Then finish removing it there.", "Ist ein Fenster des Programms offen? Dann schließe das Entfernen dort ab."));
+                if (i == 3 && !silent) z(Localization.T("Is a window of the program open? Then finish removing it there.", "Ist ein Fenster des Programms offen? Dann schließe das Entfernen dort ab."));
                 pause(1000);
             }
             if (!exists(arp)) return;
             // Without administrator rights an uninstaller cannot end its program if that runs with them. WUT does not end it either, so it only says what may help.
             var hint = Localization.T("The program may still be running with administrator rights. Its uninstaller can't close it then. Close it completely, also in the notification area next to the clock, and try again.", "Vielleicht läuft es noch mit Administratorrechten. Dann kann sein Deinstallationsprogramm es nicht beenden. Beende es ganz, auch im Infobereich neben der Uhr, und versuch es noch einmal.");
+            if (silent) { Log.Write(r.Text); throw new UserError("The program is still there. " + hint, "Das Programm ist noch da. " + hint); }
             if (r.Code != 0) { var x = Error(r); throw r.Unelevated && r.Code == RemoveFailed ? new InvalidOperationException(x.Message + "\n" + hint, x) : x; }
             if (r.Unelevated) throw new UserError("The program is still there. " + hint + " Or a window is waiting for you, or the removal was canceled.", "Das Programm ist noch da. " + hint + " Oder ein Fenster wartet auf dich, oder das Entfernen wurde abgebrochen.");
             throw new UserError("The program is still there. A window may be waiting for you, or the removal was canceled.", "Das Programm ist noch da. Vielleicht wartet ein Fenster auf dich, oder das Entfernen wurde abgebrochen.");

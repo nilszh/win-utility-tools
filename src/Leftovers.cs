@@ -22,6 +22,9 @@ namespace WinUtilityTools
     {
         public LeftoverKind Kind; public string Root, Sub, Program; // Wurzel: fixed key, Unter: the part after it
         public string FullPath; public bool Safe; public long Size;
+        public bool Container { get { return Kind == LeftoverKind.Ordner || Kind == LeftoverKind.Schluessel; } }
+        public HashSet<ulong> Seen; public List<string> Pinned; public Dictionary<string, long> Sizes; // from Leftovers.Look: how everything looked when it was shown, what WUT does not touch in it, size per folder
+        public List<LeftoverPart> Parts; // only this of it, null: everything
         public Func<string> Reason, ShowOnly; // ShowOnly: why WUT does not delete it
         public StartupEntry Start; public ScheduledTask Task;
         public string K { get { return Kind + "|" + FullPath.ToUpperInvariant(); } }
@@ -48,7 +51,7 @@ namespace WinUtilityTools
     {
         public string Name, Vendor; public string[] Arp;
         public bool UserOnly; // Entry only under HKCU: every user can write it, so it never leads to protected places.
-        public List<string> Folder = new List<string>(), Alongside = new List<string>(), Direct = new List<string>(), Exes = new List<string>(); // install folder, other folders from icon and command, folders with its own icon or uninstaller
+        public List<string> Folder = new List<string>(), Alongside = new List<string>(), Direct = new List<string>(), Exes = new List<string>(), Removers = new List<string>(); // install folder, other folders from icon and command, folders with its own icon or uninstaller, names of its files, uninstallers in the install folder
         public bool Present(IEnumerable<ArpEntry> all) { return all.Any(e => Arp.Contains(e.Arp, StringComparer.OrdinalIgnoreCase) || (Name != "" && string.Equals(e.Name, Name, StringComparison.OrdinalIgnoreCase))); }
     }
 
@@ -146,9 +149,9 @@ namespace WinUtilityTools
     // Everything needed to bring a deleted entry back exactly as it was.
     public class LeftoverBackup { public string Art, Wurzel, Unter, Xml, Rechte, Konto; public int Anmeldung; public ValueOld Wert; public List<KeyOld> Schluessel; }
 
-    public class LeftoverResult { public int Gone; public bool Bin; public List<string> Error = new List<string>(); }
+    public class LeftoverResult { public int Gone, Total; public bool Bin; public List<string> Error = new List<string>(); }
 
-    public static class Leftovers
+    public static partial class Leftovers
     {
         public const string Ident = "x:"; // the key in the history starts like this
         const int AtMost = 2 * 1024 * 1024; // bytes per registry backup
@@ -241,6 +244,7 @@ namespace WinUtilityTools
             }
             var names = NamesOf(s);
             foreach (var o in s.Direct.Where(o => !s.Folder.Any(x => In(o, x)))) add(names.Contains(Core(Path.GetFileName(o))) ? s.Folder : s.Alongside, o);
+            foreach (var e in all.Where(e => p.Arp.Contains(e.Arp, StringComparer.OrdinalIgnoreCase))) { var g = Normal(ProgramFile(e.Gone)); if (g != null && s.Folder.Any(o => In(g, o))) add(s.Removers, g); }
             // If the folder contains exactly one program with a name of its own, that name can lead to leftovers too.
             foreach (var o in s.Folder)
                 try { var n = Directory.GetFiles(o, "*.exe").Select(Path.GetFileNameWithoutExtension).Where(x => Usable(Core(x)) && !Regex.IsMatch(x, "^unins|setup|update|crash|helper", RegexOptions.IgnoreCase)).Take(2).ToList(); if (n.Count == 1) add(s.Exes, n[0]); }
@@ -251,8 +255,10 @@ namespace WinUtilityTools
         // Some uninstallers keep deleting in the background when the entry is already gone. It waits until nothing changes in the folders any more.
         public static void WaitUntilQuiet(IEnumerable<Trace> traces, int pause, Action check)
         {
+            // An uninstaller cannot delete itself while it is running. Something else does that a few seconds later.
+            Action wait = () => { for (int j = 0; j < 10; j++) { check(); Thread.Sleep(pause / 10); } }; for (int i = 0; i < 10 && traces.Any(s => s.Removers.Any(File.Exists)); i++) wait();
             var gate = new BlockList(); var l = traces.SelectMany(s => s.Folder).Where(o => !gate.Closed(o)).ToList(); Func<string> state = () => string.Join("|", l.Select(o => Measure(o, check)));
-            var old = state(); for (int i = 0; i < 15; i++) { for (int j = 0; j < 10; j++) { check(); Thread.Sleep(pause / 10); } var fresh = state(); if (fresh == old) return; old = fresh; }
+            var old = state(); for (int i = 0; i < 15; i++) { wait(); var fresh = state(); if (fresh == old) return; old = fresh; }
         }
         // Size in bytes. Linked folders are never entered.
         public static long Measure(string folder, Action check)
@@ -419,7 +425,7 @@ namespace WinUtilityTools
                 var w = n.IndexOf('\0') >= 0 ? null : RegistryAccess.ReadRaw(k, n); if (w == null) throw new UserError("A value could not be backed up. Nothing was deleted here.", "Ein Wert ließ sich nicht sichern. Hier wurde nichts gelöscht.");
                 s.Werte.Add(new ValueOld { Name = n, Art = w.Kind, Daten = Convert.ToBase64String(w.Data) }); bytes += w.Data.Length + n.Length * 2 + 16;
             }
-            if ((bytes += 64) > AtMost) throw new UserError("This is too large to back up. Nothing was deleted here.", "Das ist zu groß für die Sicherung. Hier wurde nichts gelöscht.");
+            if ((bytes += 64) > AtMost) throw TooLarge();
             foreach (var n in k.GetSubKeyNames()) using (var u = Child(k, n, false)) { if (u == null) throw new UserError("A key could not be backed up. Nothing was deleted here.", "Ein Schlüssel ließ sich nicht sichern. Hier wurde nichts gelöscht."); Read(u, sub + "\\" + n, l, ref bytes); }
         }
         static string OwnPermissions(RegistryKey k)
@@ -485,14 +491,23 @@ namespace WinUtilityTools
         internal static Func<List<ArpEntry>> all = InstalledApps.All;
         internal static Func<string, string> toRecycleBin = RecycleBin.Put;
 
-        internal static LeftoverBackup BackUp(Leftover r)
+        // "cuts": only these keys and values of it. The format is the same, bringing back only adds what is missing anyway.
+        internal static LeftoverBackup BackUp(Leftover r, List<Spot> cuts = null)
         {
             var s = new LeftoverBackup { Art = r.Kind.ToString(), Wurzel = r.Root, Unter = r.Sub };
             if (r.Kind == LeftoverKind.Aufgabe) { s.Unter = r.FullPath; r.Task.BackUp(s); return s; }
             if (r.Kind == LeftoverKind.Regel) { var w = RegistryAccess.ReadRaw(r.Root, r.Sub); if (w == null) throw Missing(); s.Wert = new ValueOld { Name = r.Sub, Art = w.Kind, Daten = Convert.ToBase64String(w.Data) }; return s; }
-            using (var k = Gone(r.Root, r.Sub, false)) { if (k == null) throw Missing(); int bytes = 0; Read(k, r.Sub, s.Schluessel = new List<KeyOld>(), ref bytes); }
+            int bytes = 0; s.Schluessel = new List<KeyOld>();
+            foreach (var sub in cuts == null ? new[] { r.Sub } : cuts.Where(c => c.Container).Select(c => SubOf(r, c.Id))) using (var k = Gone(r.Root, sub, false)) { if (k == null) throw Missing(); Read(k, sub, s.Schluessel, ref bytes); }
+            // The key of a single value stays, so its permissions are not part of the backup.
+            if (cuts != null) foreach (var g in cuts.Where(c => !c.Container).GroupBy(c => SubOf(r, c.Id)))
+            {
+                var o = new KeyOld { Unter = g.Key }; s.Schluessel.Add(o); if ((bytes += 64) > AtMost) throw TooLarge();
+                foreach (var c in g) { var w = RegistryValue(r, c.Id); if (w == null) throw Missing(); if ((bytes += w.Data.Length + c.Name.Length * 2 + 16) > AtMost) throw TooLarge(); o.Werte.Add(new ValueOld { Name = c.Name, Art = w.Kind, Daten = Convert.ToBase64String(w.Data) }); }
+            }
             return s;
         }
+        static UserError TooLarge() { return new UserError("This is too large to back up. Nothing was deleted here.", "Das ist zu groß für die Sicherung. Hier wurde nichts gelöscht."); }
         static UserError Missing() { return new UserError("It is no longer there or has changed. It was left alone.", "Es ist nicht mehr da oder hat sich geändert. Es blieb unverändert."); }
         static bool Exists(LeftoverBackup s)
         {
@@ -501,23 +516,23 @@ namespace WinUtilityTools
         }
 
         // Is everything demonstrably still or again as it is in the backup? What cannot be read counts as no.
-        static bool Unchanged(Leftover r, string text) { try { return Json.Sorted(BackUp(r)) == text; } catch (Exception x) { Log.Write(r.FullPath + ": " + x.Message); return false; } }
+        static bool Unchanged(Leftover r, string text, List<Spot> cuts) { try { return Json.Sorted(BackUp(r, cuts)) == text; } catch (Exception x) { Log.Write(r.FullPath + ": " + x.Message); return false; } }
 
         // Returns the key for the history or null if the recycle bin is the backup.
-        static string Remove(Leftover r)
+        static string Remove(Leftover r, List<Spot> cuts = null)
         {
             if (r.Kind == LeftoverKind.Ordner || r.Kind == LeftoverKind.Verknuepfung) { toRecycleBin(r.FullPath); return null; }
             var id = "rest-" + Guid.NewGuid().ToString("N"); if (r.Kind == LeftoverKind.Autostart) { Startup.Delete(r.Start, id); return "l:" + id; }
-            var s = BackUp(r); var text = Json.Sorted(s); BackupStore.Put(id, s);
+            var s = BackUp(r, cuts); if (cuts != null && !Known(r, s, cuts)) throw Missing(); var text = Json.Sorted(s); BackupStore.Put(id, s);
             try
             {
                 // The backup has to be readable and still match exactly what is there now.
-                var back = BackupStore.Fetch<LeftoverBackup>(id); if (back == null || Json.Sorted(back) != text) throw new UserError("The backup is faulty. Nothing was deleted here.", "Die Sicherung ist fehlerhaft. Hier wurde nichts gelöscht."); if (Json.Sorted(BackUp(r)) != text) throw Missing();
+                var back = BackupStore.Fetch<LeftoverBackup>(id); if (back == null || Json.Sorted(back) != text) throw new UserError("The backup is faulty. Nothing was deleted here.", "Die Sicherung ist fehlerhaft. Hier wurde nichts gelöscht."); if (Json.Sorted(BackUp(r, cuts)) != text) throw Missing();
                 try
                 {
-                    if (r.Kind == LeftoverKind.Schluessel) treeGone(r.Root, r.Sub); else if (r.Kind == LeftoverKind.Dienst) serviceGone(r.Sub); else if (r.Kind == LeftoverKind.Regel) ruleGone(r.Sub); else r.Task.Delete();
+                    if (cuts != null) foreach (var c in cuts) { if (c.Container) treeGone(r.Root, SubOf(r, c.Id)); else using (var k = Gone(r.Root, SubOf(r, c.Id), true)) if (k != null) k.DeleteValue(c.Name, false); } else if (r.Kind == LeftoverKind.Dienst) serviceGone(r.Sub); else if (r.Kind == LeftoverKind.Regel) ruleGone(r.Sub); else r.Task.Delete();
                     // Windows removes a service that somebody still holds open only at the restart.
-                    if (r.Kind != LeftoverKind.Dienst && Exists(s)) throw new UserError("Windows did not delete it.", "Windows hat es nicht gelöscht.");
+                    if (cuts != null ? cuts.Any(c => SpotOf(r, c.Id) != null) : r.Kind != LeftoverKind.Dienst && Exists(s)) throw new UserError("Windows did not delete it.", "Windows hat es nicht gelöscht.");
                 }
                 catch (Exception x)
                 {
@@ -528,7 +543,7 @@ namespace WinUtilityTools
             }
             catch (Exception x)
             {
-                if (Unchanged(r, text)) { BackupStore.Delete(id); throw; }
+                if (Unchanged(r, text, cuts)) { BackupStore.Delete(id); throw; }
                 Log.Write(r.FullPath + ": " + x); BackupStore.Note(r.FullPath, Localization.T("Deleting stopped, backup kept", "Löschen abgebrochen, Sicherung behalten"), Ident + id);
                 throw new UserError(x.Message + " The backup is in the history.", x.Message + " Die Sicherung steht im Verlauf.");
             }
@@ -536,7 +551,7 @@ namespace WinUtilityTools
         }
 
         // If something lies in a folder or key that is to go as well, the outer one is enough.
-        static List<Leftover> WithoutNested(List<Leftover> l) { return l.Where(r => !l.Any(x => x != r && x.FullPath.Length < r.FullPath.Length && In(r.FullPath, x.FullPath) && (x.Kind == LeftoverKind.Ordner || (x.Kind == LeftoverKind.Schluessel && r.Kind == LeftoverKind.Schluessel)))).ToList(); }
+        static List<Leftover> WithoutNested(List<Leftover> l) { return l.Where(r => !l.Any(x => x != r && x.Parts == null && x.FullPath.Length < r.FullPath.Length && In(r.FullPath, x.FullPath) && (x.Kind == LeftoverKind.Ordner || (x.Kind == LeftoverKind.Schluessel && r.Kind == LeftoverKind.Schluessel)))).ToList(); }
 
         // Without a fresh point nothing is deleted. There is no switch for that.
         public static LeftoverResult Delete(List<Trace> traces, List<Leftover> selection, LeftoverLocations o, Action<string> point, Action<string> row)
@@ -549,15 +564,21 @@ namespace WinUtilityTools
             var now = Search(traces, o, all(), () => { }).ToDictionary(r => r.K);
             foreach (var r in WithoutNested(selection).OrderBy(r => r.Kind))
             {
-                row(r.FullPath);
+                row(r.FullPath); e.Total += r.Parts == null ? 1 : r.Parts.Count; var left = new List<KeyValuePair<string, string>>();
+                Action still = () => { var present = all(); if (traces.Any(s => s.Name == r.Program && s.Present(present))) throw new UserError("The program is installed again. Nothing was deleted here.", "Das Programm ist wieder installiert. Hier wurde nichts gelöscht."); };
+                Action<string> note = k =>
+                {
+                    if (k == null) e.Bin = true; BackupStore.Note(Title(r), k == null ? Localization.T("Leftover moved to the Recycle Bin", "Rest in den Papierkorb verschoben") : Localization.T("Leftover deleted", "Rest gelöscht"), k); Log.Write(Localization.T("Leftover deleted: ", "Rest gelöscht: ") + Title(r));
+                };
                 try
                 {
-                    Leftover q; var present = all(); if (traces.Any(s => s.Name == r.Program && s.Present(present))) throw new UserError("The program is installed again. Nothing was deleted here.", "Das Programm ist wieder installiert. Hier wurde nichts gelöscht.");
-                    if (!now.TryGetValue(r.K, out q)) throw Missing(); if (q.ShowOnly != null) throw new UserError(q.ShowOnly(), q.ShowOnly());
-                    var k = Remove(q); e.Gone++; if (k == null) e.Bin = true;
-                    BackupStore.Note(r.FullPath, k == null ? Localization.T("Leftover moved to the Recycle Bin", "Rest in den Papierkorb verschoben") : Localization.T("Leftover deleted", "Rest gelöscht"), k); Log.Write(Localization.T("Leftover deleted: ", "Rest gelöscht: ") + r.FullPath);
+                    Leftover q; still(); if (!now.TryGetValue(r.K, out q) || r.Seen == null) throw Missing(); if (q.ShowOnly != null) throw new UserError(q.ShowOnly(), q.ShowOnly());
+                    // What counts is how it looked when it was shown.
+                    q.Seen = r.Seen; if (!q.Container) { if (!r.Seen.Contains(State(q))) throw Missing(); note(Remove(q)); e.Gone++; }
+                    else e.Gone += RemoveParts(q, r.Parts ?? new List<LeftoverPart> { new LeftoverPart { Id = q.FullPath } }, left, still, note);
                 }
-                catch (Exception x) { Log.Write(r.FullPath + ": " + x); e.Error.Add(r.FullPath + "\n" + x.Message); }
+                catch (Exception x) { Log.Write(r.FullPath + ": " + x); left.Insert(0, new KeyValuePair<string, string>(r.FullPath, x.Message)); }
+                if (left.Count > 0) e.Error.Add(r.FullPath + "\n" + Stayed(r, left));
             }
             return e;
         }
