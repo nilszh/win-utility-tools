@@ -168,8 +168,7 @@ namespace WinUtilityTools
         static Exception Error(RunResult r)
         {
             Log.Write(r.Text);
-            var last = r.Text.Split('\n').Select(s => s.Trim()).LastOrDefault(s => s.Any(char.IsLetter));
-            return new InvalidOperationException((last ?? Localization.T("WinGet reported an error.", "WinGet meldet einen Fehler.")) + Localization.T(" (code 0x", " (Code 0x") + r.Code.ToString("X8") + ")");
+            return InstallerLog.Explain(r);
         }
         public static void Install(string id, Action<string> z) { Run(Fresh, id, z); }
         // WinGet offers some programs, Opera GX for example, for updating but then does not find them by the package identifier.
