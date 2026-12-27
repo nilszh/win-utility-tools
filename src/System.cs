@@ -34,6 +34,7 @@ namespace WinUtilityTools
 
         internal const int UnelevatedOnly = unchecked((int)0x8A150056); // the installer refuses administrator rights, Spotify for example
         internal const int UserScope = unchecked((int)0x8A15007D); // only for the account: WinGet 1.30 does not remove that with administrator rights, and does not install or update portable programs there
+        internal static readonly int[] WithoutAdminCodes = { UnelevatedOnly, UserScope }; // the same command once more without administrator rights, in WUT and in the install package
         internal const int RemoveFailed = unchecked((int)0x8A150030); // the program's own uninstaller reported an error
 
         // WUT calls these commands, and the same ones are in the install package.
@@ -47,7 +48,7 @@ namespace WinUtilityTools
         {
             if (!Present) throw new UserError("WinGet is missing. You can repair it under “Tools”.", "WinGet fehlt. Unter „Werkzeuge“ kannst du es reparieren.");
             var r = Runner.Start(Exe, Arguments(a, source), row, halted, started);
-            return r.Code == UnelevatedOnly || r.Code == UserScope ? WithoutAdmin(Arguments(a, source), r, row) : r;
+            return WithoutAdminCodes.Contains(r.Code) ? WithoutAdmin(Arguments(a, source), r, row) : r;
         }
 
         // WUT always runs with administrator rights, and WinGet does not give them up itself. So the same command exactly once more without them. That result then counts.
