@@ -11,4 +11,5 @@
 
 - Aufgenommen werden nur komplett kostenlose Programme.
 - Ausnahme: große, bekannte Programme, die sich ohne Zeitlimit kostenlos nutzen lassen, z. B. AnyDesk für private Nutzung.
+- Microsoft 365 (Office) bleibt als gewollte Ausnahme in der Liste, auch wenn es eine eigene Lizenz braucht.
 - Testversionen mit Ablauf und reine Kaufprogramme werden nicht aufgenommen.
