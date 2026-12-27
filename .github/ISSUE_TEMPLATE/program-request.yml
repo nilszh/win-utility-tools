@@ -9,6 +9,10 @@ body:
         Requests in German are welcome too. / Anfragen auf Deutsch sind auch willkommen.
 
         Issues are public, so please do not enter any private data. Please request one program per issue.
+
+        Only completely free programs are added. Exception: big, well-known programs that can be used for free without a time limit, such as AnyDesk for personal use. Trial versions do not count as free.
+
+        Es werden nur komplett kostenlose Programme aufgenommen. Ausnahme: große, bekannte Programme, die sich ohne Zeitlimit kostenlos nutzen lassen, zum Beispiel AnyDesk für private Nutzung. Testversionen gelten nicht als kostenlos.
   - type: input
     id: program-name
     attributes:
@@ -32,6 +36,16 @@ body:
       placeholder: Mozilla.Firefox, 9NBLGGH4NNS1 or owner/project
     validations:
       required: false
+  - type: dropdown
+    id: price
+    attributes:
+      label: Is it free?
+      description: Trial versions and programs that can only be bought are not added.
+      options:
+        - Yes, completely free
+        - Free version without a time limit, paid extras or paid business use
+    validations:
+      required: true
   - type: dropdown
     id: category
     attributes:
@@ -61,4 +75,6 @@ body:
       label: Before you submit
       options:
         - label: This program is not in Win Utility Tools yet, and I found no existing request for it in the open and closed issues.
+          required: true
+        - label: This program is completely free, or it is a well-known program that can be used for free permanently. It is not a trial version.
           required: true
