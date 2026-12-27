@@ -115,12 +115,9 @@ namespace WinUtilityTools
             startup = new List<StartupEntry>(); startupReady = false;
             junk = Cleanup.List(); junkReady = false; installed = null; onThisPc = null; updates = null; points = null; presentApps = null;
             Draw();
-            Load("Programme", () => { var i = Winget.Installed(); foreach (var p in AllApps) if (IconStore.Installed(p[1], !GitHub.Is(p[0])) || Runtimes.Present(p[0])) i.Add(p[0]); Detection.Correct(i, InstalledApps.All()); return i; }, x => { installed = x; Clean(); }, "Übersicht", "Deinstallieren");
-            Load("Deinstallieren", () => { var l = InstalledApps.List(InstalledApps.All()); return Tuple.Create(l, l.ToDictionary(p => p.K, p => IconStore.Load(p.Icon))); },
-                x => { onThisPc = x.Item1; foreach (var b in x.Item2) if (b.Value != null) images[b.Key] = b.Value; Clean(); });
+            LoadPrograms(); LoadRemovable();
             Load("Programm-Updates", () => { var isOpen = new List<UnverifiedException>(); var l = GitHubUpdates.All(AllApps, isOpen, latestList); return Tuple.Create(l, l.ToDictionary(u => u, u => IconStore.Load(IconStore.PathFor(u.Name.TrimEnd('…', ' ')))), isOpen); },
                 x => { updates = x.Item1; updatesPending = x.Item3; ImageSource b; foreach (var u in x.Item2) if (u.Value != null && !(images.TryGetValue("p:" + u.Key.Id, out b) && b != null)) images["p:" + u.Key.Id] = u.Value; }, "Übersicht", "Programme");
-            Load("Windows-Apps", () => { var present = WindowsApps.Existing(Admin()); return Tuple.Create(present, WindowsApps.Data(AllApps.Select(p => AppPackage(p, present)).Where(a => a != null))); }, x => { presentApps = x.Item1; appData = x.Item2; Clean(); }, "Programme", "Deinstallieren");
             Load("Aufräumen", () => { foreach (var m in junk) m.Size = m.Measure(); return true; }, x => junkReady = true, "Übersicht");
             Load("Autostart", fetchStartup, x => { startup = x; startupReady = true; foreach (var a in x) if (a.Picture != null) images["s:" + a.Key] = a.Picture; Clean(); }, "Übersicht", "Verlauf");
             Load("Wiederherstellung", RestorePoints.List, x => points = x);
@@ -134,6 +131,27 @@ namespace WinUtilityTools
                 return d;
             }, x => { foreach (var k in x) if (k.Value != null) images[k.Key] = k.Value; LoadNetworkIcons(); }, "Programme", "Windows-Apps", "Installationspaket", "Windows-ISO");
         }
+        // Tests put something else in here so that they do not read the PC.
+        internal Func<HashSet<string>> fetchInstalled = Winget.Installed; internal Func<List<ArpEntry>> fetchEntries = InstalledApps.All; internal Func<HashSet<string>> fetchApps = () => WindowsApps.Existing(Admin());
+        void LoadPrograms()
+        {
+            Load("Programme", () => { var i = fetchInstalled(); foreach (var p in AllApps) if (IconStore.Installed(p[1], !GitHub.Is(p[0])) || Runtimes.Present(p[0])) i.Add(p[0]); Detection.Correct(i, fetchEntries()); return i; }, x => { installed = x; Clean(); }, "Übersicht", "Deinstallieren");
+        }
+        // What the "Uninstall" page shows: programs and apps.
+        void LoadRemovable()
+        {
+            Load("Deinstallieren", () => { var l = InstalledApps.List(fetchEntries()); return Tuple.Create(l, l.ToDictionary(p => p.K, p => IconStore.Load(p.Icon))); },
+                x => { onThisPc = x.Item1; foreach (var b in x.Item2) if (b.Value != null) images[b.Key] = b.Value; Clean(); });
+            Load("Windows-Apps", () => { var present = fetchApps(); return Tuple.Create(present, WindowsApps.Data(AllApps.Select(p => AppPackage(p, present)).Where(a => a != null))); }, x => { presentApps = x.Item1; appData = x.Item2; Clean(); }, "Programme", "Deinstallieren");
+        }
+        // Reads only the installed programs anew. Updates, restore points and everything else stay as they are.
+        // The old list of WinGet and of the apps stays until the new one is there. Otherwise valid check marks would drop out in between.
+        void ReloadPrograms()
+        {
+            if (loading.Contains("Deinstallieren") || loading.Contains("Windows-Apps")) return; IconStore.Forget(); onThisPc = null; foreach (var s in new[] { "Programme", "Deinstallieren", "Windows-Apps" }) loadError.Remove(s);
+            if (!loading.Contains("Programme")) LoadPrograms(); LoadRemovable(); FillResults(); Accessibility.Announcement(this, ReadingPrograms());
+        }
+        static string ReadingPrograms() { return Localization.T("Reading installed programs …", "Installierte Programme werden gelesen …"); }
         // Queued items that have been settled in the meantime drop out of the job.
         void Clean()
         {
@@ -150,12 +168,13 @@ namespace WinUtilityTools
         internal static bool Admin() { using (var i = System.Security.Principal.WindowsIdentity.GetCurrent()) return new System.Security.Principal.WindowsPrincipal(i).IsInRole(System.Security.Principal.WindowsBuiltInRole.Administrator); }
 
         string waitingFor; // This page showed "Reading …". Once it is there, the screen reader learns of it too.
+        readonly List<string> loading = new List<string>(); // a name can be in here twice, from two rounds
         async void Load<T>(string name, Func<T> fetch, Action<T> set, params string[] also)
         {
-            var r = round; loadCount++;
+            var r = round; loadCount++; loading.Add(name);
             try { var x = await Task.Run(fetch); if (r == round) set(x); }
             catch (Exception x) { Log.Write(Localization.T("Loading ", "Laden ") + (Info.ContainsKey(name) ? Page(name) : name) + ": " + x); if (r == round) loadError[name] = x; }
-            finally { loadCount--; }
+            finally { loadCount--; loading.Remove(name); }
             // While somebody is typing, do not redraw in between: only refresh the results.
             if (r != round || busy || (page != name && !also.Contains(page))) return;
             if (results != null && results.IsLoaded) Refresh(); else Draw();
@@ -720,7 +739,7 @@ namespace WinUtilityTools
             HintGone(Localization.T("Checked programs are removed from this PC. To get one back, you have to install it again.", "Angehakte Programme werden von diesem PC entfernt. Zurück bekommst du sie nur, wenn du sie neu installierst."));
             Search(p =>
             {
-                if (!Status(p, "Deinstallieren", onThisPc != null, Localization.T("Reading installed programs …", "Installierte Programme werden gelesen …"))) return;
+                if (!Status(p, "Deinstallieren", onThisPc != null, ReadingPrograms())) return;
                 var l = Removable().Where(y => Matches(y.Name, y.Version)).ToList(); if (l.Count == 0) return;
                 var i = List(p, 14);
                 foreach (var y in l)
@@ -730,7 +749,7 @@ namespace WinUtilityTools
                     var z = Row(IconOf(x.IconImage ?? x.K, x.Name), x.Name, am, 0, v); var c = CheckBox(x.K, (x.Name + " " + x.Version).Trim() + (am == null ? "" : ", " + am), z, () => ItemRemove(x));
                     if (x.Pinned) { c.IsEnabled = false; Gray(z); } i.Children.Add(c);
                 }
-            }, SortChoice());
+            }, SortChoice(), Button(Localization.T("Reload", "Neu laden"), ReloadPrograms));
         }
         // Next to the search box. Only the list is filled anew: search, queued items and focus stay.
         FrameworkElement SortChoice()

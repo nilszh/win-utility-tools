@@ -9,6 +9,7 @@ using System.Windows.Automation;
 using System.Windows.Automation.Peers;
 using System.Windows.Automation.Provider;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using Microsoft.Win32;
@@ -111,6 +112,45 @@ namespace WinUtilityTools
             l[0].Pinned = true; return l;
         }
         static List<string> Lines(MainWindow f) { return All<CheckBox>(f).Where(x => x.IsVisible && x.Style == f.FindResource("RowCheck")).Select(x => ((DockPanel)x.Content).Children.OfType<Panel>().SelectMany(All<TextBlock>).First(t => t.FontWeight == FontWeights.SemiBold && t.IsVisible && t.Text != T("Will be removed", "Wird entfernt")).Text).ToList(); }
+
+        // "Reload" on the "Uninstall" page. The PC is simulated, the window stays invisible.
+        static void ReloadPage()
+        {
+            string reload = T("Reload", "Neu laden"), reading = T("Reading installed programs", "Installierte Programme werden gelesen"), newest = T("Newest first", "Neueste zuerst"); var location = MainWindow.Settings; ValueStore.Delete(location, "Reihenfolge"); var spoken = Accessibility.Spoken; var heard = new List<string>();
+            Func<string, ArpEntry> arp = n => new ArpEntry { Arp = @"ARP\User\X64\" + n, Name = n, Version = "1", Vendor = "x", Gone = "x" }; var entries = new List<ArpEntry> { arp("Probe Alt"), arp("Probe Bleibt"), arp("Anderes") }; var packages = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Claude" }; int reads = 0; Exception fails = null;
+            var f = new MainWindow { saveGroups = false }; var content = (FrameworkElement)f.Content; f.updates = new List<AppUpdate>(); var updates = f.updates;
+            using (var tor = new System.Threading.ManualResetEvent(true)) using (var host = new System.Windows.Interop.HwndSource(new System.Windows.Interop.HwndSourceParameters("Probe", 1240, 800) { WindowStyle = 0 })) try
+            {
+                f.fetchInstalled = () => new HashSet<string>(StringComparer.OrdinalIgnoreCase); f.fetchEntries = () => { tor.WaitOne(20000); if (fails != null) throw fails; return entries.ToList(); }; f.fetchApps = () => { System.Threading.Interlocked.Increment(ref reads); return new HashSet<string>(packages, StringComparer.OrdinalIgnoreCase); };
+                f.onThisPc = InstalledApps.List(entries); f.installed = new HashSet<string>(StringComparer.OrdinalIgnoreCase); f.presentApps = packages; f.Content = null; host.RootVisual = content; Accessibility.Spoken = heard.Add; f.Open("Deinstallieren"); Pump(100);
+                Func<string, ButtonBase> find = n => All<ButtonBase>(content).FirstOrDefault(x => x.IsVisible && (x.Content as string == n || AutomationProperties.GetName(x) == n)); Action<string> press = n => { var b = find(n); Is(b != null && b.IsEnabled, "reload, usable: " + n); if (b == null) return; var c = b as ToggleButton; if (c != null) c.IsChecked = c.IsChecked != true; b.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)); };
+                Action ready = () => { for (int i = 0; i < 1000 && !f.Ready; i++) Pump(20); Pump(60); }; Func<string> list = () => string.Join("|", All<CheckBox>(content).Where(x => x.IsVisible && x.Style == f.FindResource("RowCheck")).Select(x => AutomationProperties.GetName(x).Split(',')[0] + (x.IsChecked == true ? "+" : ""))); Func<string, bool> stands = s => All<TextBlock>(content).Any(x => x.IsVisible && x.Text.Contains(s));
+                var fresh = find(reload); var sort = find(T("Sort by date, newest first", "Nach Datum sortieren, neueste zuerst")); Is(list() == "Anderes 1|Claude|Probe Alt 1|Probe Bleibt 1" && fresh != null && fresh.IsTabStop && Math.Abs(fresh.ActualHeight - sort.ActualHeight) < .5, "button like the others there: " + list());
+                var order = All<Button>(content).ToList(); Is(order.IndexOf((Button)fresh) == order.IndexOf((Button)sort) + 1, "with Tab right after the order");
+
+                press("Probe Alt 1"); press("Probe Bleibt 1"); press("Claude"); press(T("Sort by date, newest first", "Nach Datum sortieren, neueste zuerst")); var field = All<TextBox>(content).Single(x => x.IsVisible); field.Text = "Pro"; Pump(30); Is(list() == "Probe Alt 1+|Probe Bleibt 1+", "before: " + list());
+                // Outside of WUT, one program was removed and one was installed.
+                entries.RemoveAt(0); entries.Add(arp("Probe Neu")); tor.Reset(); heard.Clear(); press(reload); Pump(60); Is(stands(reading) && list() == "" && heard.Count(x => x.Contains(reading)) == 1, "visible and audible that it is reading: " + string.Join("|", heard));
+                press(reload); press(reload); Pump(60); tor.Set(); ready(); Is(reads == 1 && heard.Count(x => x.Contains(reading)) == 1, "several clicks read only once: " + reads); Is(heard.Contains(T("Uninstall: loaded", "Deinstallieren: geladen")), "the screen reader hears the end: " + string.Join("|", heard));
+                Is(list() == "Probe Bleibt 1+|Probe Neu 1" && field.IsVisible && field.Text == "Pro" && f.newestFirst && find(reload) == fresh, "search, order, valid check mark and focus stay, gone and new programs are right: " + list()); field.Text = ""; Pump(30); Is(list().Contains("Claude+") && list().Contains("Anderes 1") && stands(T("2 changes", "2 Änderungen")), "apps stay queued too, the removed program dropped out: " + list()); Is(f.updates == updates, "updates are not searched again");
+                // Afterwards it works again, also after an error. An app that is gone drops out.
+                fails = new InvalidOperationException("Probefehler 77"); press(reload); ready(); Is(stands("Probefehler 77") && find(reload) == fresh, "error is shown"); fails = null; packages.Clear(); press(reload); ready(); Is(reads == 3 && !stands("Probefehler 77") && !list().Contains("Claude") && list().Contains("Probe Bleibt 1+") && stands(T("1 change", "1 Änderung")), "reads again after an error: " + reads + " " + list());
+            }
+            finally { tor.Set(); Accessibility.Spoken = spoken; f.Close(); }
+
+            // Smallest window: nothing runs over the edge or over something else.
+            f = new MainWindow { saveGroups = false }; try
+            {
+                f.onThisPc = InstalledApps.List(entries); f.presentApps = packages; f.installed = new HashSet<string>(); f.Open("Deinstallieren"); content = (FrameworkElement)f.Content;
+                foreach (var size in new[] { f.MinWidth - 16, 1000, 1240 })
+                {
+                    for (int i = 0; i < 3; i++) { content.Measure(new Size(size, 700)); content.Arrange(new Rect(0, 0, size, 700)); content.UpdateLayout(); }
+                    Func<FrameworkElement, Rect> at = x => x.TransformToAncestor(content).TransformBounds(new Rect(x.RenderSize)); var parts = All<Button>(content).Where(x => x.Content as string == reload || x.Content as string == newest || x.Content as string == "Name").Select(x => at(x)).Concat(All<TextBox>(content).Select(x => at(x))).ToList();
+                    Is(parts.Count == 4 && parts.All(x => x.Width > 20 && x.Right <= size - 20) && parts.Last().Width > 150 && !parts.Any(x => parts.Any(y => x != y && x.IntersectsWith(y))), "row fits, width " + size + ": " + string.Join(" / ", parts));
+                }
+            }
+            finally { f.Close(); ValueStore.Delete(location, "Reihenfolge"); }
+        }
 
         static void DatePage(MainWindow f, string image)
         {
