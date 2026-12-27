@@ -1,39 +1,39 @@
-# Restesuche nach dem Deinstallieren
+# Leftover search after uninstalling
 
-**Stand:** 26-12-2026 22:46:39
+**As of:** 26-12-2026 22:46:39
 
-- **Thema:** WUT hat Programme bisher nur deinstalliert. Was der Deinstallierer liegen ließ, blieb auf dem PC.
-- **Anlass:** Geplant für 0.9.0. Noch nicht veröffentlicht, die Versionsnummer ist unverändert.
-- **Lösung:** Im Dialog vor dem Deinstallieren steht jetzt der Haken „Danach nach Resten suchen“ (vorausgewählt, nicht bei Store-Apps).
-  - **Merken:** Vor dem Deinstallieren merkt sich WUT Name, Hersteller, Ordner und Programmdateien aus dem Uninstall-Eintrag. Danach ist der Eintrag weg.
-  - **Suchen:** erst, wenn der Eintrag wirklich weg ist und abgekoppelte Deinstallierer fertig sind. Gesucht wird in Programm- und Datenordnern, Startmenü, Desktop, Software-Schlüsseln, App Paths, Autostart, Diensten, geplanten Aufgaben und Firewall-Regeln. Die Suche liest nur, läuft im Hintergrund und lässt sich abbrechen.
-  - **Auswählen:** Vorausgewählt ist nur, was sicher zum Programm gehört. Bei Ordnern mit Einstellungen oder Spielständen steht ein Hinweis dabei.
-  - **Löschen:** nur mit einem frischen Wiederherstellungspunkt. Klappt der nicht, wird nichts gelöscht, ein „Trotzdem fortfahren“ gibt es nicht. Danach läuft die Suche noch einmal, und nur was sie wieder findet, wird gelöscht.
-  - **Zurückholen:** Ordner und Verknüpfungen kommen in den Papierkorb, nie endgültig weg. Registry-Schlüssel, Dienste, Aufgaben und Firewall-Regeln werden vorher gesichert und lassen sich über den Verlauf zurückholen, Dienste und Regeln wirken nach einem Neustart. Was sich nicht sichern lässt, wird nur angezeigt.
-  - **Abgebrochenes Löschen:** Bricht das Löschen eines Schlüssels mittendrin ab, schreibt WUT ihn sofort zurück. Die Sicherung verschwindet nur, wenn danach nachweislich alles wieder gleich ist. Sonst bleibt sie und steht im Verlauf. Das Zurückholen ergänzt dann nur, was fehlt, und überschreibt nichts.
-  - **Sicherheit:** Eine Sperrliste schützt Windows, Microsoft und Sammelordner. Kurze oder allgemeine Namen (auch `D:\Tools` mit einer `tools.exe`), Ordner gemeinsamer Hersteller und alles, was ein noch installiertes Programm nutzt, gelten nie als sicher. Verknüpfte Ordner (Junctions) und verlinkte Schlüssel werden abgelehnt. Uninstall-Einträge, die nur der Benutzer schreiben kann, führen nie zu geschützten Orten.
-- **Geänderte Dateien:** src/Reste.cs (neu), src/ResteSeite.cs (neu), src/Autostart.cs, src/Fenster.cs, src/Kern.cs, src/Seiten.cs, src/System.cs, tests/ResteTests.cs (neu), tests/Tests.cs, README.md, README.de.md
-- **Tests:** Gebaut ohne Warnung. Voller Kerntest einmal mit dem endgültigen Code: 38442 bestanden, 0 fehlgeschlagen (142 Sekunden). Schneller Lauf: 8180 bestanden, 0 fehlgeschlagen.
-  - Neu geprüft: Namen, Sperrliste, Treffer, Nachbarprogramme, Junctions, Sicherung und Rücklesen, Löschen und Zurückholen von Probe-Schlüsseln, mittendrin abgebrochenes Löschen mit und ohne geglücktes Zurückschreiben, Sammelordner mit allgemeinem Namen, Papierkorb mit eigenem Probe-Ordner, Aufgaben (nur Prüfung durch Windows, nichts angelegt), Auswahlfenster unsichtbar. Schneller Lauf dafür: `ausgabe\Tests.exe reste`.
-  - Nur lesend an echten Orten: je Programm im Mittel 107 ms, höchstens 347 ms.
-- **Nicht geprüft:**
-  - Eine echte Deinstallation mit anschließender Suche und ein echter Wiederherstellungspunkt.
-  - Der Lauf mit Adminrechten.
-  - Echtes Löschen und Zurückholen von Diensten, Firewall-Regeln und Aufgaben, auch die Wirkung nach einem Neustart.
-  - Ein ausgeschalteter oder voller Papierkorb, nur nachgestellt.
-  - Aussehen, Tastatur und Skalierung des Fensters. Keine Bildtests, wie gewünscht.
-- **Bekannte Grenzen:**
-  - Nicht gesucht wird bei Store-Apps, in Ordnern anderer Programme (z. B. Spiele in Steam) und in anderen Windows-Konten.
-  - Ordner und Schlüssel mit Namen von Microsoft oder Windows werden nie angeboten.
-  - Ist noch ein Programm mit gleichem Namen installiert, entfällt die Suche.
-  - Nur angezeigt werden Treiber, Dienste mit eigenem Konto und Aufgaben mit gespeicherter Anmeldung. In der portablen Fassung gilt das für alle Dienste, Regeln und Aufgaben.
-  - Schlüssel über 2 MB werden nicht gelöscht.
-- **Schritte für Nils (nur in der VM):**
-  1. Ein Programm mit Resten deinstallieren, Haken gesetzt lassen, die Vorauswahl ansehen und löschen.
-  2. Prüfen, ob der Wiederherstellungspunkt da ist, die Ordner im Papierkorb liegen und der Rest im Verlauf steht.
-  3. Einen Dienst, eine Firewall-Regel und eine Aufgabe über den Verlauf zurückholen, neu starten und nachsehen.
-  4. Computerschutz ausschalten und noch einmal versuchen. Es darf nichts gelöscht werden.
-  5. Eine Suche abbrechen, das Fenster nur mit der Tastatur bedienen und bei 150 % Skalierung ansehen.
-- **Commits:** (lokal, nicht gepusht)
+- **Topic:** So far WUT only uninstalled programs. What the uninstaller left behind stayed on the PC.
+- **Occasion:** Planned for 0.9.0. Not published yet, the version number is unchanged.
+- **Solution:** The dialog before uninstalling now has the check mark "Look for leftovers afterwards" (preselected, not for Store apps).
+  - **Remembering:** Before uninstalling, WUT remembers name, vendor, folder and program files from the uninstall entry. Afterwards the entry is gone.
+  - **Searching:** only when the entry is really gone and detached uninstallers are finished. The search covers program and data folders, Start menu, desktop, software keys, App Paths, startup, services, scheduled tasks and firewall rules. The search only reads, runs in the background and can be cancelled.
+  - **Selecting:** Only what surely belongs to the program is preselected. Folders with settings or saved games have a hint.
+  - **Deleting:** only with a fresh restore point. If it does not work, nothing is deleted, there is no "Continue anyway". After that the search runs once more, and only what it finds again is deleted.
+  - **Bringing back:** Folders and shortcuts go to the recycle bin, never away for good. Registry keys, services, tasks and firewall rules are backed up first and can be brought back through the history, services and rules take effect after a restart. What cannot be backed up is only shown.
+  - **Deletion broken off:** If deleting a key breaks off in the middle, WUT writes it back at once. The backup only disappears if everything is demonstrably the same again afterwards. Otherwise it stays and is in the history. Bringing back then only adds what is missing and overwrites nothing.
+  - **Safety:** A block list protects Windows, Microsoft and collective folders. Short or general names (also `D:\Tools` with a `tools.exe`), folders of common vendors and everything a still installed program uses never count as safe. Linked folders (junctions) and linked keys are rejected. Uninstall entries that only the user can write never lead to protected places.
+- **Changed files:** src/Reste.cs (new), src/ResteSeite.cs (new), src/Autostart.cs, src/Fenster.cs, src/Kern.cs, src/Seiten.cs, src/System.cs, tests/ResteTests.cs (new), tests/Tests.cs, README.md, README.de.md
+- **Tests:** Built without a warning. Full core test once with the final code: 38442 passed, 0 failed (142 seconds). Quick run: 8180 passed, 0 failed.
+  - Newly checked: names, block list, matches, neighboring programs, junctions, backup and reading back, deleting and bringing back sample keys, deletion broken off in the middle with and without successful writing back, collective folders with a general name, recycle bin with a sample folder of our own, tasks (only checked by Windows, nothing created), selection window invisible. Quick run for it: `ausgabe\Tests.exe reste`.
+  - Read-only at real places: 107 ms per program on average, at most 347 ms.
+- **Not checked:**
+  - A real uninstallation with a search afterwards and a real restore point.
+  - The run with admin rights.
+  - Really deleting and bringing back services, firewall rules and tasks, also the effect after a restart.
+  - A switched-off or full recycle bin, only simulated.
+  - Appearance, keyboard and scaling of the window. No picture tests, as requested.
+- **Known limits:**
+  - There is no search for Store apps, in folders of other programs (e.g. games in Steam) and in other Windows accounts.
+  - Folders and keys with names of Microsoft or Windows are never offered.
+  - If a program with the same name is still installed, the search is skipped.
+  - Drivers, services with an account of their own and tasks with stored sign-in are only shown. In the portable version this applies to all services, rules and tasks.
+  - Keys over 2 MB are not deleted.
+- **Steps for Nils (only in the VM):**
+  1. Uninstall a program with leftovers, leave the check mark set, look at the preselection and delete.
+  2. Check whether the restore point is there, the folders are in the recycle bin and the rest is in the history.
+  3. Bring back a service, a firewall rule and a task through the history, restart and check.
+  4. Switch off system protection and try again. Nothing may be deleted.
+  5. Cancel a search, use the window only with the keyboard and look at it at 150 % scaling.
+- **Commits:** (local, not pushed)
   - Uninstall: look for leftovers afterwards and delete them safely
   - Session log: leftovers after uninstalling

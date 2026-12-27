@@ -1,12 +1,12 @@
-# AirMirror in der Programmliste
+# AirMirror in the program list
 
-**Stand:** 26-12-2026 06:00:10
+**As of:** 26-12-2026 06:00:10
 
-- **Thema:** Nils möchte sein Programm AirMirror (AirPlay-Empfänger, veränderte Version von AirGlass, GPL-3.0) in WUT haben, sobald es veröffentlicht ist.
-- **Lösung:** Eintrag unter „Medien“, Installation und Updates über das Release auf GitHub wie bei BatteryHub. Der Installer wird mit der Prüfsumme von GitHub verglichen und geöffnet. Erkannt wird das Programm am Uninstall-Schlüssel und am Hersteller „AirMirror“.
-- **Hinweis:** Im Installationspaket (.bat) fehlt es, weil dort nur Programme von WinGet hineinkommen.
-- **Geänderte Dateien:** daten/programme.json, daten/icons.json, src/System.cs, tests/Tests.cs, webseite/changelog.html, webseite/de/neuerungen.html
-- **Tests:** zusammen mit dem Windows-Download 40384 schnelle Prüfungen bestanden, 0 fehlgeschlagen. Bildläufe technik, technik-de, win-de und kompakt-de ohne Fehler. Das Release 1.0.0 enthält den Installer mit Prüfsumme, das Icon ist erreichbar.
-- **Nicht geprüft:** die echte Installation über WUT und ein Update auf eine neuere Version
-- **Schritte für Nils:** AirMirror nach dem Release von 0.7.0 einmal über WUT installieren.
+- **Topic:** Nils would like to have the program AirMirror (AirPlay receiver, modified version of AirGlass, GPL-3.0) in WUT as soon as it is published.
+- **Solution:** Entry under "Media", installation and updates through the release on GitHub as with BatteryHub. The installer is compared with GitHub's checksum and opened. The program is detected by the uninstall key and by the vendor "AirMirror".
+- **Note:** It is missing in the installation package (.bat) because only programs from WinGet go in there.
+- **Changed files:** daten/programme.json, daten/icons.json, src/System.cs, tests/Tests.cs, webseite/changelog.html, webseite/de/neuerungen.html
+- **Tests:** together with the Windows download 40384 quick checks passed, 0 failed. Picture runs technik, technik-de, win-de and kompakt-de without errors. The release 1.0.0 contains the installer with checksum, the icon is reachable.
+- **Not checked:** the real installation through WUT and an update to a newer version
+- **Steps for Nils:** install AirMirror once through WUT after the release of 0.7.0.
 - **Commit:** b97bc1e Add AirMirror to the program list

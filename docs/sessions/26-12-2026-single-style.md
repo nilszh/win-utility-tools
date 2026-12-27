@@ -1,44 +1,44 @@
-# Nur noch ein Stil
+# Only one style left
 
-**Stand:** 26-12-2026 07:35:19
+**As of:** 26-12-2026 07:35:19
 
 ## Problem
-WUT hatte drei Stile, zwei davon hell und dunkel. Jede Änderung musste in allen geprüft werden, das machte die Bildläufe lang. Nils möchte nur „Dunkel und technisch“ (`technik`) behalten.
+WUT had three styles, two of them light and dark. Every change had to be checked in all of them, which made the picture runs long. Nils only wants to keep "Dark and technical" (`technik`).
 
-## Lösung
-- Die Stile `win` und `kompakt` sind mit Farben, Texten, Abfragen und Parametern gelöscht, ebenso die Stilauswahl in den Einstellungen.
-- Auch der Abschnitt „Helligkeit“ ist weg. Bei `technik` stand dort nur „Dieser Stil ist immer dunkel“. Damit entfallen die hellen Paletten und die hellen Akzentfarben. Helle Kontrastdesigns von Windows gelten weiter, ihre Farben kommen direkt von Windows.
-- Gespeicherte Werte „Stil“ und „Helligkeit“ liest WUT nicht mehr. Sie bleiben unberührt liegen, auch in der portablen Fassung.
-- `daten/tweaks.json` ist unverändert: Der Treffer „kompakt“ gehört zum Tweak „Kompakte Listen“ für den Explorer.
-- Webseite: Abschnitt „Drei Stile“ mit Galerie, Vergrößerung und acht Bildern entfernt. Menülinks dorthin gab es nicht. Das Bild der Tweaks-Seite steht weiter oben auf der Startseite.
-- Neuerungen 0.8.0 angelegt, Datum als Platzhalter. Alte Einträge sind unverändert. In den READMEs standen keine Stile, dort war nichts zu ändern.
+## Solution
+- The styles `win` and `kompakt` are deleted with their colors, texts, conditions and parameters, and so is the style choice in the settings.
+- The section "Brightness" is gone too. For `technik` it only said "This style is always dark". So the light palettes and the light accent colors are dropped. Light contrast themes of Windows still apply, their colors come directly from Windows.
+- WUT no longer reads the stored values "Stil" and "Helligkeit". They stay untouched, also in the portable version.
+- `daten/tweaks.json` is unchanged: The hit "kompakt" belongs to the tweak "Compact view" for Explorer.
+- Website: section "Three styles" with gallery, enlargement and eight pictures removed. There were no menu links to it. The picture of the tweaks page is further up on the start page.
+- Changelog 0.8.0 created, date as a placeholder. Old entries are unchanged. The READMEs contained no styles, nothing had to be changed there.
 
-## Geänderte Dateien
-src/Fenster.cs, src/IsoSeite.cs, src/Seiten.cs, src/Stil.xaml, src/Unten.cs, src/Zugang.cs, setup/SetupFenster.cs, tests/SetupTests.cs, tests/Tests.cs, tests/ZugangTests.cs, webseite/index.html, webseite/de/index.html, webseite/changelog.html, webseite/de/neuerungen.html, webseite/skript.js, webseite/stil.css, acht Bilder unter webseite/bilder gelöscht
+## Changed files
+src/Fenster.cs, src/IsoSeite.cs, src/Seiten.cs, src/Stil.xaml, src/Unten.cs, src/Zugang.cs, setup/SetupFenster.cs, tests/SetupTests.cs, tests/Tests.cs, tests/ZugangTests.cs, webseite/index.html, webseite/de/index.html, webseite/changelog.html, webseite/de/neuerungen.html, webseite/skript.js, webseite/stil.css, eight pictures under webseite/bilder deleted
 
 ## Tests
-- `build.ps1 -Test` ohne Warnung. 37112 schnelle Prüfungen bestanden, 0 fehlgeschlagen.
-- Neu: Ein gespeicherter alter Stil (`win`, `kompakt`, `technik`, unbekannt, leer, je hell und dunkel) ändert weder Farben noch Maße, die Akzentfarbe bleibt. Die Einstellungen bieten nur noch Sprache, Akzentfarbe und Größe zur Wahl an. Geprüft in der Registry und portabel.
-- Einmalig verglichen: alle Farben, Maße und die Schrift aus `Faerbe`, vor und nach der Änderung, für jede Akzentfarbe, mit und ohne hohen Kontrast und deutlichen Fokus, dazu vier Kontrastdesigns von Windows. 6000 Werte, kein Unterschied.
-- `pruefen.sh` läuft durch, offen sind nur Platzhalter.
-- Fertige .exe als 0.8.0 gebaut und gestartet. Nils hat die Einstellungsseite angesehen und bestätigt.
+- `build.ps1 -Test` without a warning. 37112 quick checks passed, 0 failed.
+- New: A stored old style (`win`, `kompakt`, `technik`, unknown, empty, light and dark each) changes neither colors nor sizes, the accent color stays. The settings only offer language, accent color and size. Checked in the registry and portable.
+- Compared once: all colors, sizes and the font from `Faerbe`, before and after the change, for every accent color, with and without high contrast and clear focus, plus four contrast themes of Windows. 6000 values, no difference.
+- `pruefen.sh` passes, only placeholders are open.
+- Finished .exe built as 0.8.0 and started. Nils looked at the settings page and confirmed it.
 
-### Weggefallen
-- Bildläufe `win`, `kompakt`, `zugang-win` und `zugang-kompakt`, je auch `-de`. Es bleiben `technik`, `ablauf`, `setup` und `zugang-technik`, je auch `-de`: acht statt sechzehn.
-- Kontrastmessungen der hellen Farben und der beiden Stile, auch in den schnellen Prüfungen.
+### Dropped
+- Picture runs `win`, `kompakt`, `zugang-win` and `zugang-kompakt`, each also `-de`. What remains is `technik`, `ablauf`, `setup` and `zugang-technik`, each also `-de`: eight instead of sixteen.
+- Contrast measurements of the light colors and of the two styles, also in the quick checks.
 
-### Verschoben
-- Nichts. Jede Prüfung aus den entfernten Läufen steht auch in `technik` oder `zugang-technik`.
-- Alle Läufe starten jetzt mit einem alten gespeicherten Stil (`win`, hell). Die Bilder heißen kürzer, z. B. `seite-Tweaks.png`.
+### Moved
+- Nothing. Every check from the removed runs is also in `technik` or `zugang-technik`.
+- All runs now start with an old stored style (`win`, light). The pictures have shorter names, e.g. `seite-Tweaks.png`.
 
-## Nicht geprüft
-- Bildläufe: Nils wollte in dieser Sitzung keine Bildtests. Keiner der acht Läufe lief, es wurden keine Bilder angesehen. Der geänderte Code der Bildläufe ist nur gebaut.
-- Damit ist auch nicht per Bild belegt, dass `technik` aussieht wie vorher. Abstände, die direkt in den Seiten stehen, erfasst der Vergleich oben nicht.
-- Die übrigen Seiten in der fertigen .exe und die Webseite im Browser.
+## Not checked
+- Picture runs: Nils wanted no picture tests in this session. None of the eight runs ran, no pictures were looked at. The changed code of the picture runs is only built.
+- So it is also not proven by picture that `technik` looks as before. Spacing that is directly in the pages is not covered by the comparison above.
+- The remaining pages in the finished .exe and the website in the browser.
 
-## Schritte für Nils
-- Bei Gelegenheit auch auf zwei, drei andere Seiten schauen, z. B. Tweaks und Programme.
-- Webseite erst mit dem Release 0.8.0 übernehmen, vorher das Datum in beiden Neuerungen eintragen.
+## Steps for Nils
+- At some point also look at two or three other pages, e.g. Tweaks and Programs.
+- Only take over the website with the release 0.8.0, before that enter the date in both changelogs.
 
 ## Commits
 - 24989ce Settings: keep only the dark technical look, remove the other styles and brightness

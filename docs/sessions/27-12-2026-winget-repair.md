@@ -1,41 +1,41 @@
-# WinGet in drei Stufen reparieren
+# Repair WinGet in three stages
 
-**Stand:** 27-12-2026 00:29:25
+**As of:** 27-12-2026 00:29:25
 
-- **Thema:** Auf dem PC eines Kollegen meldet die Seite „Programme“ „WinGet antwortet nicht … (Code 0x80070003)“, auch nach dem Entpacken der ZIP. „WinGet reparieren“ meldete bisher nur den App-Installer neu an. Jetzt sind es drei Stufen. Noch nicht veröffentlicht, die Versionsnummer ist unverändert.
-- **Ursache:**
-  - **Belegt:** Der Code kommt von WinGet selbst. `winget export -o` meldet ihn, wenn der Zielordner fehlt oder der Pfad zu lang ist. Das fängt 0.9.0 schon ab, siehe `26-12-2026-zip-start.md`.
-  - **Nicht bekannt:** warum er auf dem anderen PC trotzdem kommt. Ob die Reparatur dort hilft, ist deshalb offen. Das Protokoll soll es zeigen.
-- **Lösung:**
-  - **Prüfen:** Vor Stufe 1 und nach jeder Stufe läuft derselbe Aufruf wie auf der Seite „Programme“ (`export`), bis zu dreimal mit kurzer Pause. Arbeitet WinGet schon, sagt WUT das und ändert nichts. Antwortet WinGet nach 3 Minuten nicht (beim Zurücksetzen und Aktualisieren der Quelle nach 5), gilt das als Fehler. Beendet wird dann nur der von WUT gestartete Aufruf.
-  - **Stufe 1:** App-Installer für das Konto neu anmelden, wie bisher.
-  - **Stufe 2:** `winget source reset --name winget --force`, dann `winget source update --name winget`. Mit `--name` betrifft es nur diese Quelle, ohne träfe es alle (Doku von Microsoft und Quelltext von WinGet 1.30.320). Fehlt WinGet, wird diese Stufe übersprungen.
-  - **Stufe 3:** App-Installer neu installieren. WUT fragt vorher mit Version und echter Größe nach, zurzeit 1.30.320 und 302 MB (317 Millionen Byte). Beim Laden gibt es Fortschritt und „Abbrechen“.
-    - Geladen wird nur über HTTPS von `github.com`, `release-assets.githubusercontent.com` und `objects.githubusercontent.com`. Jede Weiterleitung wird vorher geprüft.
-    - Beide Dateien müssen zur Prüfsumme des Releases passen. Das App-Paket und jedes Zusatzpaket brauchen außerdem eine gültige Signatur der Microsoft Corporation.
-    - Aus der ZIP kommen nur `.appx` und `.msix` aus dem Ordner für den Prozessor dieses PCs. Pfade nach außen werden übergangen.
-    - Alles liegt in einem Ordner in `Windows\Temp`, in den nur Administratoren und Windows kommen. Danach ist er weg.
-  - **Anderes Konto:** Läuft WUT nicht unter dem angemeldeten Konto, erklärt es das und ändert nichts.
-  - **Meldungen:** „wird gerade benutzt“, „neuere Version“, „dieselbe Version“ und „nicht vorhanden“ stehen in einfachen Worten da, mit Code. Andere Programme beendet WUT nicht.
-  - **Bericht:** Am Ende steht, welche Stufe geholfen hat, sonst der letzte Fehlercode. Ins Protokoll kommen die Ausgabe jedes Schritts und die installierte Fassung des App-Installers.
-  - **Seite „Programme“:** Bei der Fehlermeldung steht jetzt ein Knopf „WinGet reparieren“. Danach lädt die Liste neu.
-  - Das Installationspaket nutzt weiterhin nur Stufe 1.
-- **Geänderte Dateien:** src/WingetReparatur.cs (neu), src/System.cs, src/Direkt.cs, src/Lage.cs, src/Fenster.cs, src/Seiten.cs, daten/werkzeuge.json, build.ps1, tests/WingetTests.cs (neu), tests/Tests.cs, README.md, README.de.md
-- **Tests:** Programm, Setup, portable ZIP und Tests ohne Warnung gebaut.
-  - `ausgabe\Tests.exe winget` (neu, etwa 40 Sekunden): 16627 bestanden, 0 fehlgeschlagen. Nachgestellt sind: schon in Ordnung, Hilfe nach Stufe 1, 2 und 3, keine hilft, WinGet fehlt, Abbruch am Anfang, vor dem Laden und beim Laden, fehlende und kaputte Signatur, falsche Prüfsumme, fremde Weiterleitung, kaputte und bösartige ZIP, falscher Prozessor, zu wenig Platz, anderes Konto, Knopf auf beiden Seiten. Dazu die vorhandenen Prüfungen für Listen, Erklärungen und Direktdownloads.
-  - `zip`: 7671 bestanden, 0 fehlgeschlagen. `paket`: 8693 bestanden, 0 fehlgeschlagen. Danach änderte sich nur noch ein Startwert (`= null`), damit das Programm ohne Warnung baut.
-  - Die Signaturprüfung las bei echten `.appx`- und `.msixbundle`-Dateien von Microsoft, die schon auf dem PC lagen, den richtigen Unterzeichner.
-- **Nicht geprüft:**
-  - Keine Stufe lief echt, auch `Add-AppxPackage` mit den echten Dateien nicht. Die 302 MB wurden nicht geladen, nur Angaben und Kopfzeilen abgefragt.
-  - Der Aufbau der ZIP stammt aus dem Quelltext von WinGet, nicht aus der Datei selbst.
-  - Ob Windows die Pakete aus dem geschützten Ordner annimmt. Das zeigt erst die VM.
-  - ARM64, echter Lauf unter einem anderen Konto, voller Kerntest (macht GitHub) und das Aussehen (keine Bildtests, wie gewünscht).
-- **Bekannte Grenze:** Ist schon eine neuere, aber beschädigte Fassung installiert, lehnt Windows die ältere ab. WUT meldet das und erzwingt nichts.
-- **Schritte für Nils in der VM:** Vorher einen Snapshot anlegen und nach jedem Versuch dorthin zurück.
-  1. WUT starten, „Werkzeuge“, „WinGet reparieren“: Es muss „WinGet arbeitet. Es wurde nichts geändert.“ erscheinen.
-  2. App-Installer nur für das Konto entfernen: `Get-AppxPackage Microsoft.DesktopAppInstaller | Remove-AppxPackage`. Dann reparieren. Vermutlich hilft Stufe 1.
-  3. Für alle entfernen: `Get-AppxPackage -AllUsers Microsoft.DesktopAppInstaller | Remove-AppxPackage -AllUsers`. Dann reparieren, erst beim Laden abbrechen, dann noch einmal ganz. Stufe 3 muss helfen, in `Windows\Temp` darf kein Ordner `wut-…` bleiben.
-  4. Nach dem Release beim Kollegen auf der Seite „Programme“ auf „WinGet reparieren“ klicken. Hilft nichts, das Protokoll schicken lassen („Einstellungen“, „Protokolle“, „Ordner öffnen“).
-- **Commits:** (lokal, nicht gepusht)
+- **Topic:** On a colleague's PC the "Programs" page reports "WinGet is not responding … (Code 0x80070003)", also after unpacking the ZIP. So far "Repair WinGet" only registered the App Installer anew. Now there are three stages. Not published yet, the version number is unchanged.
+- **Cause:**
+  - **Proven:** The code comes from WinGet itself. `winget export -o` reports it if the target folder is missing or the path is too long. 0.9.0 already handles that, see `26-12-2026-zip-launch.md`.
+  - **Not known:** why it still comes on the other PC. So it is open whether the repair helps there. The log should show it.
+- **Solution:**
+  - **Checking:** Before stage 1 and after every stage the same call runs as on the "Programs" page (`export`), up to three times with a short pause. If WinGet already works, WUT says so and changes nothing. If WinGet does not answer after 3 minutes (after 5 when resetting and updating the source), that counts as an error. Then only the call started by WUT is ended.
+  - **Stage 1:** register the App Installer anew for the account, as before.
+  - **Stage 2:** `winget source reset --name winget --force`, then `winget source update --name winget`. With `--name` it only concerns this source, without it would hit all (Microsoft docs and source code of WinGet 1.30.320). If WinGet is missing, this stage is skipped.
+  - **Stage 3:** reinstall the App Installer. WUT asks beforehand with version and real size, currently 1.30.320 and 302 MB (317 million bytes). While downloading there is progress and "Cancel".
+    - Downloads only go over HTTPS from `github.com`, `release-assets.githubusercontent.com` and `objects.githubusercontent.com`. Every redirect is checked beforehand.
+    - Both files must match the checksum of the release. The app package and every additional package also need a valid signature of Microsoft Corporation.
+    - Only `.appx` and `.msix` from the folder for the processor of this PC come out of the ZIP. Paths leading outside are skipped.
+    - Everything is in a folder in `Windows\Temp` that only administrators and Windows can enter. Afterwards it is gone.
+  - **Different account:** If WUT does not run under the signed-in account, it explains that and changes nothing.
+  - **Messages:** "is being used", "newer version", "the same version" and "not present" are there in simple words, with the code. WUT does not end other programs.
+  - **Report:** At the end it says which stage helped, otherwise the last error code. The output of every step and the installed version of the App Installer go into the log.
+  - **"Programs" page:** There is now a button "Repair WinGet" at the error message. After that the list loads anew.
+  - The installation package still only uses stage 1.
+- **Changed files:** src/WingetReparatur.cs (new), src/System.cs, src/Direkt.cs, src/Lage.cs, src/Fenster.cs, src/Seiten.cs, daten/werkzeuge.json, build.ps1, tests/WingetTests.cs (new), tests/Tests.cs, README.md, README.de.md
+- **Tests:** Program, setup, portable ZIP and tests built without a warning.
+  - `ausgabe\Tests.exe winget` (new, about 40 seconds): 16627 passed, 0 failed. Simulated are: already fine, help after stage 1, 2 and 3, none helps, WinGet missing, cancelling at the start, before the download and while downloading, missing and broken signature, wrong checksum, foreign redirect, broken and malicious ZIP, wrong processor, too little space, different account, button on both pages. Plus the existing checks for lists, explanations and direct downloads.
+  - `zip`: 7671 passed, 0 failed. `paket`: 8693 passed, 0 failed. After that only one initial value changed (`= null`) so that the program builds without a warning.
+  - The signature check read the right signer from real `.appx` and `.msixbundle` files by Microsoft that were already on the PC.
+- **Not checked:**
+  - No stage ran for real, nor did `Add-AppxPackage` with the real files. The 302 MB were not downloaded, only details and headers requested.
+  - The structure of the ZIP comes from WinGet's source code, not from the file itself.
+  - Whether Windows accepts the packages from the protected folder. Only the VM will show that.
+  - ARM64, a real run under a different account, full core test (GitHub does that) and the appearance (no picture tests, as requested).
+- **Known limit:** If a newer but damaged version is already installed, Windows rejects the older one. WUT reports that and forces nothing.
+- **Steps for Nils in the VM:** Create a snapshot beforehand and go back to it after every attempt.
+  1. Start WUT, "Tools", "Repair WinGet": "WinGet works. Nothing was changed." must appear.
+  2. Remove the App Installer only for the account: `Get-AppxPackage Microsoft.DesktopAppInstaller | Remove-AppxPackage`. Then repair. Presumably stage 1 helps.
+  3. Remove it for everyone: `Get-AppxPackage -AllUsers Microsoft.DesktopAppInstaller | Remove-AppxPackage -AllUsers`. Then repair, first cancel while downloading, then once more completely. Stage 3 must help, no folder `wut-…` may stay in `Windows\Temp`.
+  4. After the release, click "Repair WinGet" on the "Programs" page on the colleague's PC. If nothing helps, have the log sent ("Settings", "Logs", "Open folder").
+- **Commits:** (local, not pushed)
   - Tools: repair WinGet in three steps, also from the Programs page
   - Session log: WinGet repair

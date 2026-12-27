@@ -1,94 +1,94 @@
-# Installationspaket und Programme in der ISO
+# Installation package and programs in the ISO
 
-**Stand:** 26-12-2026 04:57:53
+**As of:** 26-12-2026 04:57:53
 
-## Thema
-Vorgemerkte Programme, Tweaks und Apps sollen sich als fertige .bat speichern lassen, die ohne WUT auf einem anderen PC läuft. Dieselben Programme sollen auch direkt nach einer Installation mit eigener ISO kommen. Teil von 0.7.0.
+## Topic
+Queued programs, tweaks and apps should be storable as a finished .bat that runs on another PC without WUT. The same programs should also come directly after an installation with our own ISO. Part of 0.7.0.
 
-## Lösung
-Ein Erzeuger für beides: `src/Paket.cs` schlägt die vorgemerkten Kennungen in den eingebauten Listen nach, `src/Paket.ps1` ist die Vorlage mit dem Ablauf. Befehle für WinGet, das Entfernen von Apps, Dienste, Registry-Werte und das Einrichten von WinGet kommen aus denselben Stellen wie in WUT.
+## Solution
+One generator for both: `src/Paket.cs` looks up the queued identifiers in the built-in lists, `src/Paket.ps1` is the template with the procedure. Commands for WinGet, removing apps, services, registry values and setting up WinGet come from the same places as in WUT.
 
-### Die .bat
-- Eine lesbare Datei: Kommentarkopf, ein kurzer Batch-Teil in reinem ASCII, danach PowerShell. Kein `EncodedCommand`.
-- Zeigt, was sie tut, fragt einmal nach (`/S` überspringt das), prüft Windows 11 und holt sich dann Adminrechte.
-- Für die Adminrechte legt sie eine Kopie in den Temp-Ordner, weil Netzlaufwerke im erhöhten Fenster fehlen. Der erhöhte Teil prüft den SHA-256 und führt genau die geprüften Bytes aus.
-- Installiert nacheinander, überspringt Vorhandenes und macht bei Fehlern weiter. Ohne Internet oder WinGet laufen Tweaks und Apps trotzdem.
-- Alte Registry-Werte und die Startart der Dienste landen vorher in einer .reg-Datei. Lässt sie sich nicht schreiben, ändert das Paket nichts an der Registry. Bei Befehlen (Ruhezustand) nennt das Log den Rückweg.
-- Log und Sicherung liegen unter `%ProgramFiles%\WUT Package`, dort können nur Administratoren schreiben.
-- Startet den PC nie neu, sondern weist nur darauf hin.
-- Rückgabewert: 0 alles gut, 1 etwas ging schief, 2 abgebrochen, 3 kein Windows 11.
+### The .bat
+- One readable file: comment header, a short batch part in pure ASCII, then PowerShell. No `EncodedCommand`.
+- Shows what it does, asks once (`/S` skips that), checks for Windows 11 and then gets admin rights.
+- For the admin rights it puts a copy into the temp folder because network drives are missing in the elevated window. The elevated part checks the SHA-256 and runs exactly the checked bytes.
+- Installs one after the other, skips existing things and continues after errors. Without internet or WinGet, tweaks and apps still run.
+- Old registry values and the start type of the services go into a .reg file beforehand. If it cannot be written, the package changes nothing in the registry. For commands (hibernation) the log states the way back.
+- Log and backup are under `%ProgramFiles%\WUT Package`, only administrators can write there.
+- Never restarts the PC but only points it out.
+- Return value: 0 everything fine, 1 something went wrong, 2 canceled, 3 not Windows 11.
 
-### Was nicht hineinkommt
-WUT zeigt es vor dem Speichern mit Grund.
+### What does not go in
+WUT shows it with a reason before saving.
 
-| Art | Grund |
+| Kind | Reason |
 |---|---|
-| Programme von GitHub oder direkt vom Hersteller | WUT prüft Download und Signatur selbst. Ihre Installer öffnen außerdem eigene Fenster. |
-| Autostart, Deinstallieren, Updates, Aufräumen | betrifft nur diesen PC |
-| Tweak rückgängig machen | braucht die Sicherung auf diesem PC |
-| Windows Update „Standard“ | gilt auf einem neuen PC schon |
+| Programs from GitHub or straight from the manufacturer | WUT checks download and signature itself. Besides, their installers open windows of their own. |
+| Startup, uninstalling, updates, cleanup | only concerns this PC |
+| Undoing a tweak | needs the backup on this PC |
+| Windows Update "Default" | already applies on a new PC |
 
-Werkzeuge lassen sich in WUT nicht vormerken. Schon installierte Programme und schon aktive Tweaks auch nicht, sie können deshalb nicht ins Paket.
+Tools cannot be queued in WUT. Nor can programs already installed and tweaks already active, so they cannot go into the package.
 
-### In der ISO
-- Neue Option „Vorgemerkte Programme installieren“, anfangs aus. Tweaks und Apps bleiben bei ihren eigenen Optionen und stehen nicht doppelt drin.
-- Das gepackte Skript steht in kurzen Befehlen direkt in der `Autounattend.xml` (Abschnitt specialize). Sie legen es unter `%ProgramFiles%\WUT Package` ab und packen es aus. Eine Datei vom Medium ist nicht nötig, deshalb hängt es nicht vom Laufwerksbuchstaben oder vom Werkzeug für den Stick ab.
-- Der letzte Befehl der ersten Anmeldung startet es in einem eigenen Fenster. Die Anmeldung wartet nicht darauf.
-- Es wartet je bis zu 10 Minuten auf Internet und WinGet. Solange etwas fehlt, bleibt auf dem Desktop die Verknüpfung „WUT Einrichtung fortsetzen“.
-- `$OEM$` ist verworfen: Laut Microsoft wird der Ordner nur mit einem Configuration Set kopiert, und dann landet der ganze Inhalt des Mediums auf dem PC.
+### In the ISO
+- New option "Install queued programs", off at first. Tweaks and apps stay with their own options and are not in it twice.
+- The packed script is in short commands directly in the `Autounattend.xml` (section specialize). They store it under `%ProgramFiles%\WUT Package` and unpack it. A file from the medium is not needed, so it does not depend on the drive letter or on the tool for the stick.
+- The last command of the first sign-in starts it in a window of its own. The sign-in does not wait for it.
+- It waits up to 10 minutes each for internet and WinGet. As long as something is missing, the shortcut "WUT finish setup" stays on the desktop.
+- `$OEM$` is dropped: According to Microsoft the folder is only copied with a configuration set, and then the whole content of the medium ends up on the PC.
 
-### Eigene Entscheidungen
-- Der Knopf steht als Verweis unter „Anwenden“, damit dieser Knopf der wichtigste bleibt.
-- Meldet WinGet „installiert, Neustart nötig“ (0x8A150109), gilt das im Paket als Erfolg mit Hinweis. WUT selbst zeigt es weiter als Meldung.
-- Wird mit einem anderen Konto bestätigt, warnt das Paket, weil persönliche Einstellungen dann dort landen.
-- Kennungen dürfen jetzt auch in WUT keinen Zeilenumbruch am Ende mehr haben.
+### Own decisions
+- The button is a link below "Apply" so that this button stays the most important one.
+- If WinGet reports "installed, restart needed" (0x8A150109), that counts as success with a hint in the package. WUT itself still shows it as a message.
+- If a different account confirms, the package warns because personal settings then end up there.
+- Identifiers can no longer have a line break at the end, in WUT either.
 
-## Quellen
-Am 26-12-2026 gelesen. Unter `learn.microsoft.com/en-us/`:
-- `windows/package-manager/winget/`: WinGet kommt erst nach der ersten Anmeldung, Befehl zum Anstoßen
-- `windows-hardware/customize/desktop/unattend/microsoft-windows-deployment-runsynchronous`, dazu `-runsynchronouscommand-path`: Systemkontext, nacheinander, höchstens 259 Zeichen
-- `windows-hardware/customize/desktop/unattend/microsoft-windows-shell-setup-firstlogoncommands`: mit Adminrechten, vor dem Desktop
+## Sources
+Read on 26-12-2026. Under `learn.microsoft.com/en-us/`:
+- `windows/package-manager/winget/`: WinGet only comes after the first sign-in, command to trigger it
+- `windows-hardware/customize/desktop/unattend/microsoft-windows-deployment-runsynchronous`, plus `-runsynchronouscommand-path`: system context, one after the other, at most 259 characters
+- `windows-hardware/customize/desktop/unattend/microsoft-windows-shell-setup-firstlogoncommands`: with admin rights, before the desktop
 - `windows-hardware/customize/desktop/wsim/distribution-shares-and-configuration-sets-overview`: `$OEM$`
-- `windows-hardware/manufacture/desktop/windows-setup-automation-overview`: Windows übernimmt die Antwortdatei selbst
+- `windows-hardware/manufacture/desktop/windows-setup-automation-overview`: Windows takes over the answer file by itself
 
-Außerdem `returnCodes.md` in github.com/microsoft/winget-cli und das ChangeLog von github.com/pbatard/rufus: Rufus fragt nicht nach eigenen Anpassungen, wenn schon eine Antwortdatei da ist.
+In addition `returnCodes.md` in github.com/microsoft/winget-cli and the ChangeLog of github.com/pbatard/rufus: Rufus does not ask about its own customizations if an answer file is already there.
 
-## Geänderte Dateien
-- **Neu:** src/Paket.cs, src/Paket.ps1, tests/PaketTests.cs
-- **Geändert:** build.ps1, src/Fenster.cs, src/Iso.cs, src/IsoSeite.cs, src/Kern.cs, src/System.cs, src/Unten.cs, tests/Tests.cs, tests/ZugangTests.cs, README.md, README.de.md, webseite/changelog.html, webseite/de/neuerungen.html
+## Changed files
+- **New:** src/Paket.cs, src/Paket.ps1, tests/PaketTests.cs
+- **Changed:** build.ps1, src/Fenster.cs, src/Iso.cs, src/IsoSeite.cs, src/Kern.cs, src/System.cs, src/Unten.cs, tests/Tests.cs, tests/ZugangTests.cs, README.md, README.de.md, webseite/changelog.html, webseite/de/neuerungen.html
 
 ## Tests
-- Erst nacheinander mit niedriger Priorität, nach Freigabe bis zu vier Bildläufe zugleich mit hoher.
-- **Schnelle Tests:** 39508 bestanden, 0 fehlgeschlagen (vorher 38142).
-- **Bildläufe:** alle 16 ohne Fehler, Bilder in allen drei Stilen angesehen. `ablauf-de` brach einmal ab, weil es gleichzeitig mit `ablauf` dieselbe Bilddatei schrieb. Einzeln wiederholt ohne Fehler.
-- **Die .bat wirklich ausgeführt, aber nachgestellt:** WinGet ist eine Attrappe, die Registry liegt unter `HKCU\Software\WUT-Test`, Dienste, Apps und Ruhezustand sind ersetzt, Adminrechte werden nicht angefordert. Geprüft in beiden Sprachen: alle Tweaks, Fehler mitten im Lauf, zweiter Start, ohne Internet, ohne WinGet, später erscheinendes WinGet, kein Windows 11, Abbruch, abgelehnte Rechte, ausgetauschte Kopie, Pfad mit Leerzeichen, Klammern, `&`, `%`, `!` und Umlauten.
-- **Einschleusen:** erfundene Kennungen lehnt der Erzeuger ab. 15 schwierige Texte kommen unverändert an, nichts davon wird ausgeführt.
-- **ISO:** mit und ohne Paket, Konto und die übrigen Optionen. Die Befehle zum Ablegen liefen wirklich, in einen Testordner, das Skript kam Byte für Byte an.
-- **Echtes WinGet:** nur die Suche nach installierten Paketen, ihre Rückgabewerte passen.
-- **Defender:** findet in der Beispieldatei nichts.
-- **Geänderter vorhandener Test:** Die Zahl der Boxen auf der ISO-Seite ist um die neue Zeile höher.
-- **Normalbau** 0.7.0 mit Setup und ZIP ohne Fehler.
-- `pruefen.sh`: Version überall gleich, nur die bekannten Platzhalter offen.
+- First one after the other with low priority, after approval up to four picture runs at once with high priority.
+- **Quick tests:** 39508 passed, 0 failed (before 38142).
+- **Picture runs:** all 16 without errors, looked at pictures in all three styles. `ablauf-de` broke off once because it wrote the same picture file at the same time as `ablauf`. Repeated on its own without errors.
+- **The .bat really run, but simulated:** WinGet is a dummy, the registry is under `HKCU\Software\WUT-Test`, services, apps and hibernation are replaced, admin rights are not requested. Checked in both languages: all tweaks, errors in the middle of the run, second start, without internet, without WinGet, WinGet appearing later, no Windows 11, cancellation, declined rights, swapped copy, path with spaces, parentheses, `&`, `%`, `!` and umlauts.
+- **Injection:** the generator rejects invented identifiers. 15 difficult texts arrive unchanged, nothing of them is run.
+- **ISO:** with and without package, account and the remaining options. The commands for storing really ran, into a test folder, the script arrived byte for byte.
+- **Real WinGet:** only the search for installed packages, its return values fit.
+- **Defender:** finds nothing in the sample file.
+- **Changed existing test:** The number of boxes on the ISO page is higher by the new row.
+- **Normal build** 0.7.0 with setup and ZIP without errors.
+- `pruefen.sh`: version the same everywhere, only the known placeholders open.
 
-**Meldung von Defender:** Um 04:40:15 hat Defender `Trojan:PowerShell/PsAttack.B` gemeldet. Auslöser war eine Befehlszeile dieser Sitzung mit einem Hilfsskript für die Prüfung, nicht das Paket. Sie wurde blockiert und lief nicht. Der Weg wurde verworfen, das Beispiel erzeugt jetzt `Tests.exe --paket-beispiel <Datei>`.
+**Message by Defender:** At 04:40:15 Defender reported `Trojan:PowerShell/PsAttack.B`. The trigger was a command line of this session with a helper script for the check, not the package. It was blocked and did not run. The approach was dropped, the sample is now created by `Tests.exe --paket-beispiel <file>`.
 
-## Nicht geprüft
-- Ein Lauf mit echten Adminrechten samt Rückfrage von Windows, auch der Rückgabewert aus dem erhöhten Fenster.
-- Echte Installationen, echte Tweaks und echtes Entfernen von Apps durch das Paket.
-- Eine echte Windows-Installation mit dem Paket in der ISO, ob WinGet dort rechtzeitig kommt, und ein mit Rufus erstellter Stick.
-- Start von einem echten USB-Stick oder Netzlaufwerk und die Warnung von SmartScreen.
-- Andere Virenscanner als Defender.
+## Not checked
+- A run with real admin rights including the question from Windows, also the return value from the elevated window.
+- Real installations, real tweaks and really removing apps by the package.
+- A real Windows installation with the package in the ISO, whether WinGet comes in time there, and a stick created with Rufus.
+- Start from a real USB stick or network drive and the SmartScreen warning.
+- Virus scanners other than Defender.
 
-## Schritte für Nils in einer VM
-1. In einer VM mit Windows 11 ein Paket mit zwei Programmen, einer App und zwei Tweaks von einem Netzlaufwerk starten. Einmal die Rückfrage von Windows ablehnen, einmal bestätigen.
-2. Log und .reg-Datei unter `C:\Program Files\WUT Package` ansehen, die .reg-Datei doppelklicken und die alten Werte prüfen.
-3. Das Paket noch einmal starten. Alles muss übersprungen werden. Dann mit `/S` starten und `echo %errorlevel%` ansehen.
-4. Eine ISO mit lokalem Konto, Tweaks und Programmen erstellen und installieren. Nach der ersten Anmeldung öffnet sich das Fenster, am Ende ist die Verknüpfung weg.
-5. Dasselbe ohne Netzwerkkarte: Die Verknüpfung bleibt. Netzwerk verbinden und sie starten.
-6. Schritt 4 mit einem Rufus-Stick wiederholen.
+## Steps for Nils in a VM
+1. In a VM with Windows 11, start a package with two programs, one app and two tweaks from a network drive. Decline the question from Windows once, confirm it once.
+2. Look at the log and .reg file under `C:\Program Files\WUT Package`, double-click the .reg file and check the old values.
+3. Start the package once more. Everything must be skipped. Then start with `/S` and look at `echo %errorlevel%`.
+4. Create and install an ISO with a local account, tweaks and programs. After the first sign-in the window opens, at the end the shortcut is gone.
+5. The same without a network card: The shortcut stays. Connect the network and start it.
+6. Repeat step 4 with a Rufus stick.
 
 ## Commits
 - a74403d Installation package: save the queue as a .bat and install queued programs from the ISO
 - ddf373d Website: installation package in the 0.7.0 changelog
 
-Nur lokal auf `main`, nicht gepusht.
+Only local on `main`, not pushed.

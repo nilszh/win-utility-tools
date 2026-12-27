@@ -1,36 +1,36 @@
-# Popup der vorgemerkten Änderungen: größer und mit „Details“
+# Popup of the queued changes: larger and with "Details"
 
-**Stand:** 26-12-2026 00:13:58
+**As of:** 26-12-2026 00:13:58
 
-## Thema
-Das Popup unten rechts soll etwas größer sein und je Eintrag zeigen, was die Änderung macht. Teil 1 von 4 für 0.7.0.
+## Topic
+The popup at the bottom right should be a little larger and show for each entry what the change does. Part 1 of 4 for 0.7.0.
 
-## Ursache
-Das Popup nannte nur Name und Art der Änderung. Eine Erklärung gab es erst in der Nachfrage, dort je nach Art unterschiedlich ausführlich und oft nur technisch.
+## Cause
+The popup only stated the name and kind of the change. There was only an explanation in the confirmation, in varying detail depending on the kind and often only technical.
 
-## Lösung
-- Popup breiter (430, in kompakt 384) mit größerer Schrift und mehr Abstand. Lange Listen scrollen. Im kleinsten Fenster bleibt es im Bild und wird schmaler.
-- Knopf „Details“ je Eintrag: oben einfache Worte, darunter kleiner die technischen Angaben. Das gilt für Installieren, Deinstallieren, Updates, Windows-Apps, Tweaks, Windows Update, Autostart und Aufräumen.
-- Popup und Nachfrage zeigen dieselbe Erklärung aus derselben Funktion (`Erklaerung` in `src/Fenster.cs`).
-- Aufgeklappte Details bleiben beim Neuzeichnen offen, der Fokus bleibt erhalten.
-- Der Knopf heißt für Screenreader zum Beispiel „Details zu Brave“ und meldet auf- oder zugeklappt. Leertaste und Eingabe funktionieren.
-- Kurze Meldungen stehen neben dem Popup, bei wenig Platz darüber.
-- Werkzeuge und „Autostart wiederherstellen“ starten direkt und stehen nie im Popup. Ihre Erklärung steht in der Nachfrage.
-- Webseite: Abschnitt 0.7.0 in beiden Sprachen mit Platzhalter für das Datum, Download-Version 0.7.0.
+## Solution
+- Popup wider (430, in kompakt 384) with larger type and more spacing. Long lists scroll. In the smallest window it stays in view and becomes narrower.
+- Button "Details" per entry: at the top simple words, below them smaller the technical details. This applies to installing, uninstalling, updates, Windows apps, tweaks, Windows Update, startup and cleanup.
+- Popup and confirmation show the same explanation from the same function (`Erklaerung` in `src/Fenster.cs`).
+- Expanded details stay open on redrawing, the focus is kept.
+- For screen readers the button is called for example "Details of Brave" and reports expanded or collapsed. Space bar and Enter work.
+- Short messages are next to the popup, above it when space is short.
+- Tools and "Restore startup entry" start directly and are never in the popup. Their explanation is in the confirmation.
+- Website: section 0.7.0 in both languages with a placeholder for the date, download version 0.7.0.
 
-## Geänderte Dateien
-build.ps1 (zwei Verweise auf .NET-Bibliotheken für Screenreader), src/Direkt.cs, src/Fenster.cs, src/Seiten.cs, src/Stil.xaml, src/System.cs, src/Unten.cs, tests/Tests.cs, webseite/changelog.html, webseite/index.html, webseite/de/neuerungen.html, webseite/de/index.html
+## Changed files
+build.ps1 (two references to .NET libraries for screen readers), src/Direkt.cs, src/Fenster.cs, src/Seiten.cs, src/Stil.xaml, src/System.cs, src/Unten.cs, tests/Tests.cs, webseite/changelog.html, webseite/index.html, webseite/de/neuerungen.html, webseite/de/index.html
 
 ## Tests
-- 17929 schnelle Prüfungen bestanden, 0 fehlgeschlagen. Neu: Erklärungen aller Arten in beiden Sprachen.
-- Alle acht Bildläufe ohne Fehler, `ablauf-de` erst im zweiten Anlauf. Neu: Auf- und Zuklappen, Neuzeichnen, viele Einträge, kleinstes Fenster.
-- Im ersten Anlauf von `ablauf-de` schlug „frisch geholt, keine zweite Frage, Knopf gesperrt“ fehl. Dieser ältere Test muss einen Zustand von nur 400 ms erwischen. Vermutlich war der PC durch vier gleichzeitige Läufe zu langsam. Allein wiederholt lief alles durch, der Test ist unverändert.
-- Bilder in allen drei Stilen angesehen, dazu Normalbau 0.7.0 und `pruefen.sh` ohne Fehler.
-- Nicht geprüft: echte Maus und Tastatur in der fertigen .exe, echter Screenreader, Windows-Skalierung über 100 %, echtes Anwenden der Änderungen, Webseite im Browser.
+- 17929 quick checks passed, 0 failed. New: explanations of all kinds in both languages.
+- All eight picture runs without errors, `ablauf-de` only at the second attempt. New: expanding and collapsing, redrawing, many entries, smallest window.
+- In the first attempt of `ablauf-de`, "frisch geholt, keine zweite Frage, Knopf gesperrt" failed. This older test has to catch a state of only 400 ms. Presumably the PC was too slow because of four runs at once. Repeated on its own everything passed, the test is unchanged.
+- Looked at pictures in all three styles, plus normal build 0.7.0 and `pruefen.sh` without errors.
+- Not checked: real mouse and keyboard in the finished .exe, real screen reader, Windows scaling above 100 %, really applying the changes, website in the browser.
 
-## Schritte für Nils
-- Popup in der fertigen .exe kurz ansehen.
-- Beim Release das Datum in beiden Neuerungen-Seiten eintragen und die App-Bilder der Webseite erneuern.
+## Steps for Nils
+- Take a short look at the popup in the finished .exe.
+- On the release, enter the date in both changelog pages and renew the app pictures of the website.
 
 ## Commits
 - b2fd2d1 Popup: larger list of queued changes with a Details button per entry

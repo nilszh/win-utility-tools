@@ -1,37 +1,37 @@
-# Start aus der ZIP und Ordner für Zwischendateien
+# Start from the ZIP and folder for temporary files
 
-**Stand:** 26-12-2026 23:08:16
+**As of:** 26-12-2026 23:08:16
 
-- **Thema:** Auf einem anderen PC zeigte die Seite „Programme“ „WinGet antwortet nicht … (Code 0x80070003)“. WUT war dort direkt aus der portablen ZIP gestartet worden. Noch nicht veröffentlicht, die Versionsnummer ist unverändert.
-- **Ursache:**
-  - **Belegt:** `winget export -o <Datei>` meldet genau das, wenn der Zielordner fehlt oder der Pfad über 260 Zeichen hat.
-  - **Nicht belegt:** warum der Ordner auf dem anderen PC fehlte. Vermutung war, dass Windows ihn wegräumt. In einer Messung blieb er mit `WUT-Data` stehen, solange das Programm lief.
-- **Was der Explorer macht** (gemessen unter Windows 11, `zipfldr.dll` 10.0.26100.9949, mit einer eigenen Probe-.exe):
-  - Beim Öffnen der .exe in der ZIP fragt er „Alle extrahieren“, „Ausführen“ oder „Abbrechen“.
-  - „Ausführen“ entpackt **nur die .exe**, nach `%TEMP%\<GUID>_<name>.zip.<drei Zeichen>\`, zum Beispiel `…_WinUtilityTools-Portable.zip.a45`. Die Datei `WinUtilityTools.portable` fehlt dort, WUT hielt sich also für „Einzelne Datei“.
-  - War das Programm schon beendet, war der Ordner danach weg.
-  - In `zipfldr.dll` stehen außerdem die Vorlage `Temp%1_%2\` und die Auswahl, alle Dateien der Ebene oder nur die gewählten zu entpacken. Wann Windows 11 diesen Weg nimmt, ist nicht gemessen.
-  - 7-Zip: Präfix `7zO` steht im Quelltext (`PanelItemOpen.cpp`). WinRAR: `Rar$EXa3040.42090` steht in einem Bericht von ANY.RUN. Die Endung `.rartemp` ist eine Vermutung. Beide Programme sind nicht selbst ausprobiert.
-- **Lösung:**
-  - **Start aus der ZIP:** WUT erkennt den Ordner ganz am Anfang, zeigt einen Hinweis zum Entpacken und beendet sich. Es legt nichts an und ändert nichts.
-    - Es zählt nur der Ordner, nicht die Marke. Der Name muss passen **und** er muss direkt in einem Temp-Ordner liegen: dem irgendeines Kontos, `Windows\Temp` oder einem verlegten Temp-Ordner eines angemeldeten Kontos.
-    - Liegt aus einem früheren Start schon ein `WUT-Data` da, nennt der Hinweis bis zu drei dieser Ordner zum Mitnehmen. Gelöscht wird nichts.
-  - **Zwischendateien:** Vor jeder Nutzung prüft WUT, ob der Ordner da und beschreibbar ist und der Pfad kurz genug bleibt. Fehlt er, entsteht er neu. Sonst nimmt WUT einen eigenen Ordner in `Windows\Temp`, auf den nur Administratoren und Windows Zugriff haben. Das gilt für WinGets Liste, Installer und Windows-ISO. Danach ist er wieder weg.
-  - **Programmliste:** Jeder der vier Versuche bekommt eine neue Datei. Verschwindet `WUT-Data` mitten im Lauf, klappt der nächste Versuch.
-  - **Meldung:** Scheitert nur die Prüfung, was installiert ist, steht das jetzt so da, mit dem Zusatz, dass man trotzdem installieren kann. Bisher stimmte das nicht, weil alle Haken gesperrt waren. Sie sind in diesem Fall jetzt frei, auch Profile lassen sich laden. Als Beleg, dass WinGet sonst arbeitet, zählt die gelungene Suche nach Updates. Fehlt WinGet oder scheitert auch diese, bleibt es bei „WinGet antwortet nicht“ und gesperrten Haken.
-  - **Sicherungen:** Schon bisher speichert WUT erst die Sicherung und ändert dann. Das ist jetzt mit Tests belegt, auch für ein verschwundenes und ein nicht anlegbares `WUT-Data`. Frühere Sicherungen aus einem verschwundenen `WUT-Data` sind aber verloren.
-- **Geänderte Dateien:** src/Archivstart.cs (neu), src/Programm.cs, src/Lage.cs, src/Kern.cs, src/System.cs, src/Iso.cs, src/Seiten.cs, tests/ZipstartTests.cs (neu), tests/Tests.cs, README.md, README.de.md
-- **Tests:** Gebaut ohne Warnung. Voller Kerntest einmal mit dem endgültigen Code: 38890 bestanden, 0 fehlgeschlagen (150 Sekunden). Schneller Lauf `ausgabe\Tests.exe zip`: 7456 bestanden, 0 fehlgeschlagen.
-  - Die gebaute `WinUtilityTools.exe` einmal aus der echten ZIP gestartet, ohne Adminrechte und auf einem unsichtbaren Desktop: Der Hinweis erschien, im Ordner entstand nichts, die Einstellungen in der Registry blieben gleich.
-- **Nicht geprüft:**
-  - Der Lauf mit Adminrechten, auch der Ersatzordner im echten `Windows\Temp`. Geprüft sind seine Rechte in einem Probe-Ordner.
-  - 7-Zip, WinRAR und andere Packprogramme. Andere als diese beiden erkennt WUT nicht.
-  - Ein anderes Windows-Konto und ein verlegter Temp-Ordner, nur nachgestellt.
-  - Aussehen der neuen Meldung. Keine Bildtests, wie gewünscht.
-- **Bekannte Grenze:** Wählt man bei gescheiterter Prüfung ein schon installiertes Programm, kann WinGet es aktualisieren.
-- **Schritte für Nils:**
-  1. Beim nächsten Release auf der Webseite nachziehen: `webseite/index.html` und `webseite/de/index.html`, je Zeile 41 (portable Version), „erst entpacken“ ergänzen.
-  2. Auf dem anderen PC die neue ZIP einmal ohne Entpacken starten und danach entpackt.
-- **Commits:** (lokal, nicht gepusht)
+- **Topic:** On another PC the "Programs" page showed "WinGet is not responding … (Code 0x80070003)". WUT had been started there directly from the portable ZIP. Not published yet, the version number is unchanged.
+- **Cause:**
+  - **Proven:** `winget export -o <file>` reports exactly that if the target folder is missing or the path has more than 260 characters.
+  - **Not proven:** why the folder was missing on the other PC. The assumption was that Windows clears it away. In a measurement it stayed with `WUT-Data` as long as the program was running.
+- **What Explorer does** (measured under Windows 11, `zipfldr.dll` 10.0.26100.9949, with a sample .exe of our own):
+  - When opening the .exe in the ZIP it asks "Extract all", "Run" or "Cancel".
+  - "Run" unpacks **only the .exe**, to `%TEMP%\<GUID>_<name>.zip.<three characters>\`, for example `…_WinUtilityTools-Portable.zip.a45`. The file `WinUtilityTools.portable` is missing there, so WUT took itself for "Single file".
+  - If the program had already ended, the folder was gone afterwards.
+  - `zipfldr.dll` also contains the template `Temp%1_%2\` and the choice of unpacking all files of the level or only the selected ones. When Windows 11 takes this way is not measured.
+  - 7-Zip: prefix `7zO` is in the source code (`PanelItemOpen.cpp`). WinRAR: `Rar$EXa3040.42090` is in a report by ANY.RUN. The extension `.rartemp` is an assumption. We have not tried either program ourselves.
+- **Solution:**
+  - **Start from the ZIP:** WUT detects the folder at the very beginning, shows a hint about unpacking and exits. It creates nothing and changes nothing.
+    - Only the folder counts, not the marker. The name must fit **and** it must be directly in a temp folder: that of any account, `Windows\Temp` or a moved temp folder of a signed-in account.
+    - If there is already a `WUT-Data` from an earlier start, the hint names up to three of these folders to take along. Nothing is deleted.
+  - **Temporary files:** Before every use WUT checks whether the folder is there and writable and the path stays short enough. If it is missing, it is created anew. Otherwise WUT uses a folder of its own in `Windows\Temp` to which only administrators and Windows have access. This applies to WinGet's list, installers and Windows ISO. Afterwards it is gone again.
+  - **Program list:** Each of the four attempts gets a new file. If `WUT-Data` disappears in the middle of the run, the next attempt works.
+  - **Message:** If only the check of what is installed fails, it now says so, with the addition that installing is possible anyway. So far that was not true because all check boxes were disabled. In this case they are now enabled, profiles can be loaded too. The successful search for updates counts as proof that WinGet works otherwise. If WinGet is missing or this fails too, it stays at "WinGet is not responding" and disabled check boxes.
+  - **Backups:** WUT already stored the backup first and changed afterwards. This is now proven with tests, also for a `WUT-Data` that has disappeared and one that cannot be created. But earlier backups from a disappeared `WUT-Data` are lost.
+- **Changed files:** src/Archivstart.cs (new), src/Programm.cs, src/Lage.cs, src/Kern.cs, src/System.cs, src/Iso.cs, src/Seiten.cs, tests/ZipstartTests.cs (new), tests/Tests.cs, README.md, README.de.md
+- **Tests:** Built without a warning. Full core test once with the final code: 38890 passed, 0 failed (150 seconds). Quick run `ausgabe\Tests.exe zip`: 7456 passed, 0 failed.
+  - The built `WinUtilityTools.exe` started once from the real ZIP, without admin rights and on an invisible desktop: The hint appeared, nothing was created in the folder, the settings in the registry stayed the same.
+- **Not checked:**
+  - The run with admin rights, also the fallback folder in the real `Windows\Temp`. Its rights are checked in a sample folder.
+  - 7-Zip, WinRAR and other archivers. WUT does not detect any other than these two.
+  - A different Windows account and a moved temp folder, only simulated.
+  - Appearance of the new message. No picture tests, as requested.
+- **Known limit:** If you choose an already installed program when the check has failed, WinGet may update it.
+- **Steps for Nils:**
+  1. On the next release, follow up on the website: `webseite/index.html` and `webseite/de/index.html`, line 41 each (portable version), add "unpack first".
+  2. On the other PC, start the new ZIP once without unpacking and then unpacked.
+- **Commits:** (local, not pushed)
   - Portable: ask to extract the ZIP first, keep the temporary folder usable
   - Session log: start from the ZIP

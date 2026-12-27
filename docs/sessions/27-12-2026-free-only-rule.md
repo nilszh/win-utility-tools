@@ -1,14 +1,14 @@
-# Regel: nur kostenlose Programme
+# Rule: only free programs
 
-**Stand:** 27-12-2026 04:04:01
+**As of:** 27-12-2026 04:04:01
 
-- **Thema:** In die Programmliste kommen nur komplett kostenlose Programme. Ausnahme sind große, bekannte Programme mit kostenloser Nutzung ohne Zeitlimit, z. B. AnyDesk für private Nutzung.
-- **Ursache:** Es wurde ein Programm vorgeschlagen, das nur drei Tage testbar ist und danach Geld kostet. Das Formular nannte dazu bisher keine Regel.
-- **Lösung:** Das Formular für Programmvorschläge nennt die Regel auf Englisch und Deutsch, fragt in einem Pflichtfeld „Is it free?“ und hat ein zweites Pflichtkästchen. `CLAUDE.md` hat einen Abschnitt „Programme in der Liste“ mit derselben Regel.
-- **Geänderte Dateien:** .github/ISSUE_TEMPLATE/program-request.yml, CLAUDE.md, docs/sitzungen/27-12-2026-kostenlos-regel.md
-- **Tests:** Aufbau und Einrückung des Formulars gegen die vorhandenen Felder gelesen, `id`-Werte sind eindeutig, `git diff --check` ohne Meldung.
-- **Nicht geprüft:** Kein YAML-Parser lief. Ob GitHub das Formular richtig anzeigt, zeigt sich erst nach dem Push.
-- **Schritte für Nils:**
-  1. Nach dem Push das Formular auf GitHub einmal öffnen und ansehen.
-  2. Entscheiden, ob vorhandene Programme, die nicht komplett kostenlos sind, in der Liste bleiben. Hier wurde keines geändert.
+- **Topic:** Only completely free programs go into the program list. The exception is large, well-known programs that can be used free of charge without a time limit, e.g. AnyDesk for private use.
+- **Cause:** A program was suggested that can only be tried for three days and costs money after that. So far the form stated no rule about this.
+- **Solution:** The form for program suggestions states the rule in English and German, asks "Is it free?" in a required field and has a second required checkbox. `CLAUDE.md` has a section "Programme in der Liste" with the same rule.
+- **Changed files:** .github/ISSUE_TEMPLATE/program-request.yml, CLAUDE.md, docs/sitzungen/27-12-2026-kostenlos-regel.md
+- **Tests:** Structure and indentation of the form read against the existing fields, `id` values are unique, `git diff --check` without a message.
+- **Not checked:** No YAML parser ran. Whether GitHub shows the form correctly will only be seen after the push.
+- **Steps for Nils:**
+  1. After the push, open the form on GitHub once and look at it.
+  2. Decide whether existing programs that are not completely free stay in the list. None was changed here.
 - **Commits:** Program requests: only accept free programs
