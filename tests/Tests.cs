@@ -129,12 +129,12 @@ namespace WinUtilityTools
         static void OldStyles(string wo)
         {
             Func<MainWindow, string> look = f => string.Join("|", f.Resources.Keys.OfType<string>().OrderBy(k => k, StringComparer.Ordinal).Select(k => k + "=" + f.Resources[k]));
-            ValueStore.Delete(MainWindow.Settings, "Stil"); ValueStore.Delete(MainWindow.Settings, "Helligkeit"); ValueStore.Write(MainWindow.Settings, "Akzent", "Blau"); var fresh = new MainWindow(); var expected = look(fresh); fresh.Close(); Is(expected.Contains("Zm=0,0,0,6") && expected.Contains("Schrift=Bahnschrift"), "appearance read, " + wo);
+            ValueStore.Delete(MainWindow.Settings, "Stil"); ValueStore.Delete(MainWindow.Settings, "Helligkeit"); ValueStore.Write(MainWindow.Settings, "Akzent", "Blau"); var fresh = new MainWindow(); var expected = look(fresh); fresh.Close(); Is(expected.Contains("Zm=0,0,0,6") && expected.Contains("Font=Bahnschrift"), "appearance read, " + wo);
             foreach (var style in new[] { "win", "kompakt", "technik", "unbekannt", "" }) foreach (var light in new[] { "light", "dark" })
             {
                 ValueStore.Write(MainWindow.Settings, "Stil", style); ValueStore.Write(MainWindow.Settings, "Helligkeit", light); var f = new MainWindow(); var what = "old style “" + style + "“, " + light + ", " + wo + ": ";
                 Is(look(f) == expected, what + "same appearance, accent color stays"); f.Open("Einstellungen"); var everything = (FrameworkElement)f.Content; everything.Measure(new Size(1240, 800)); everything.Arrange(new Rect(0, 0, 1240, 800)); var choice = All<System.Windows.Controls.RadioButton>(everything).GroupBy(x => x.GroupName).ToDictionary(g => g.Key, g => g.Count());
-                Is(string.Join(" ", choice.OrderBy(x => x.Key, StringComparer.Ordinal).Select(x => x.Key + x.Value)) == "akzent5 groesse8 sprache2", what + "choice in the settings: " + string.Join(" ", choice.Select(x => x.Key + x.Value)));
+                Is(string.Join(" ", choice.OrderBy(x => x.Key, StringComparer.Ordinal).Select(x => x.Key + x.Value)) == "accent5 language2 size8", what + "choice in the settings: " + string.Join(" ", choice.Select(x => x.Key + x.Value)));
                 f.Place("Rot", true); Is(ValueStore.Read(MainWindow.Settings, "Akzent") == "Rot", what + "accent color stored"); f.Place("Blau", true); f.Close();
             }
         }

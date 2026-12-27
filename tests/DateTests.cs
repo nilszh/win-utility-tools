@@ -51,7 +51,7 @@ namespace WinUtilityTools
             {
                 foreach (var row in new[] { l, l.Reverse().ToArray() }) { int i = 0; var r = InstalledApps.List(row.Select(d => new ArpEntry { Arp = @"ARP\Machine\X64\P" + i++, Name = "Probe", Version = "1", Vendor = "x", Date = d })); Is(r.Count == 1 && Short(r[0].Date) == expected, "combined: " + Short(r[0].Date) + " instead of " + expected); }
             };
-            group("03-11-2025", new[] { a, early }); group("12-04-2026", new[] { a, e1 }); group("12-04-2026", new[] { null, a, e1 }); group("07-06-2025 Ersatz", new[] { e1, e2, null }); group("nichts", new DateFormat[] { null, null });
+            group("03-11-2025", new[] { a, early }); group("12-04-2026", new[] { a, e1 }); group("12-04-2026", new[] { null, a, e1 }); group("07-06-2025 fallback", new[] { e1, e2, null }); group("nichts", new DateFormat[] { null, null });
 
             // Order. Without a date comes last, on the same day the name decides.
             Func<string, DateFormat, InstalledApp> p1 = (n, d) => new InstalledApp { Name = n, Version = "1", Date = d, Arp = new[] { "x" + n } };
@@ -64,7 +64,7 @@ namespace WinUtilityTools
             Is(MainWindow.ItemRemove(new InstalledApp { Name = "Probe", App = "Probe.App", Date = e2 }).Details() == T("App package ", "App-Paket ") + "Probe.App\n" + T("Last changed on ", "Zuletzt geändert am ") + "07-06-2025" && MainWindow.ItemRemove(new InstalledApp { Name = "Probe", App = "Probe.App" }).Details() == T("App package ", "App-Paket ") + "Probe.App", "details of a Store app with and without a date");
 
             // Store apps: folder as fallback, plus the real package manager (read only).
-            var o = NewFolder(); try { Directory.SetLastWriteTime(o, new DateTime(2025, 6, 7, 8, 9, 10)); Is(Short(WindowsApps.FolderDate(o)) == "07-06-2025 Ersatz" && WindowsApps.FolderDate(o + "x") == null && WindowsApps.FolderDate("") == null && WindowsApps.FolderDate("a\0b") == null, "package folder as fallback"); } finally { Directory.Delete(o, true); }
+            var o = NewFolder(); try { Directory.SetLastWriteTime(o, new DateTime(2025, 6, 7, 8, 9, 10)); Is(Short(WindowsApps.FolderDate(o)) == "07-06-2025 fallback" && WindowsApps.FolderDate(o + "x") == null && WindowsApps.FolderDate("") == null && WindowsApps.FolderDate("a\0b") == null, "package folder as fallback"); } finally { Directory.Delete(o, true); }
             string[] realOnes; using (var k = Registry.CurrentUser.OpenSubKey(IconStore.Packages)) realOnes = k == null ? new string[0] : k.GetSubKeyNames().Select(n => n.Split('_')[0]).Distinct(StringComparer.OrdinalIgnoreCase).Take(40).ToArray();
             var timer = Stopwatch.StartNew(); var data = WindowsApps.Data(realOnes.Concat(new[] { "WUT.Gibt.Es.Nicht" })); Console.WriteLine("Store apps: " + realOnes.Length + " packages in " + timer.ElapsedMilliseconds + " ms, " + data.Values.Count(d => d != null && !d.Fallback) + " with install time, " + data.Values.Count(d => d != null && d.Fallback) + " with fallback");
             Is(data["wut.gibt.es.nicht"] == null && data.Count == realOnes.Length + 1, "unknown package without a date"); if (realOnes.Length > 0) Is(data.Values.Any(d => d != null && !d.Fallback), "install time from the packages");
