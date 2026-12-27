@@ -1,29 +1,29 @@
-# Falsche Einträge bei Programm-Updates
+# Wrong entries in program updates
 
-**Stand:** 25-12-2026 01:12:26
+**As of:** 25-12-2026 01:12:26
 
 ## Problem
-BatteryHub 1.1.5 (GitHub krisgfx9) war aktuell, trotzdem bot die Seite 2.1.2 an. Das ist die Version des fremden Pakets DORON177.BatteryHub. Beim Aktualisieren wäre ein anderes Programm installiert worden.
+BatteryHub 1.1.5 (GitHub krisgfx9) was up to date, still the page offered 2.1.2. That is the version of the foreign package DORON177.BatteryHub. Updating would have installed a different program.
 
-## Ursache
-WinGet kennt BatteryHub nicht und ordnet es nach Name und Hersteller zu. Die Hersteller heißen „BatteryHub contributors“ und „Battery Hub contributors“, das hält WinGet offenbar für gleich.
+## Cause
+WinGet does not know BatteryHub and matches it by name and vendor. The vendors are called "BatteryHub contributors" and "Battery Hub contributors", WinGet apparently takes that for the same.
 
-## Lösung
-- Die drei Programme mit `github:`-Kennung werden am Uninstall-Schlüssel oder am genauen Hersteller mit Namen erkannt. Die Kennzeichen stehen in `GitHubUpdates.Kennzeichen` in src/System.cs. Ein neues GitHub-Programm braucht dort einen Eintrag, sonst schlägt ein Test fehl.
-- WinGet-Zeilen, die einen solchen Eintrag meinen, fallen weg. Das echte fremde Battery Hub bleibt. Im Zweifel erscheint kein Update.
-- Updates dieser Programme kommen von GitHub: nur für installierte, gleichzeitig, höchstens 12 Sekunden. Angezeigt wird nur eine neuere Version mit passendem Installer und Prüfsumme.
-- Klappt GitHub nicht, bleibt die übrige Liste da und ein Hinweis nennt die nicht geprüften Programme.
+## Solution
+- The three programs with a `github:` identifier are detected by the uninstall key or by the exact vendor with name. The identifying marks are in `GitHubUpdates.Kennzeichen` in src/System.cs. A new GitHub program needs an entry there, otherwise a test fails.
+- WinGet rows that mean such an entry are dropped. The real foreign Battery Hub stays. When in doubt no update appears.
+- Updates of these programs come from GitHub: only for installed ones, at the same time, at most 12 seconds. Only a newer version with a matching installer and checksum is shown.
+- If GitHub does not work, the rest of the list stays and a hint names the programs not checked.
 
-## Geänderte Dateien
+## Changed files
 src/System.cs, src/Seiten.cs, tests/Tests.cs
 
 ## Tests
-- 604 Prüfungen bestanden, dazu die drei Läufe technik, win und kompakt ohne Fehler
-- Mit echten Daten nur gelesen: BatteryHub erscheint nicht mehr, GitHub war erreichbar
-- Nicht geprüft: ein echtes Update über GitHub und ein installierter Sidekick Monitor. Dessen Schlüssel ist aus der appId berechnet, die Rechnung stimmt beim fremden Battery Hub mit dem WinGet-Manifest überein.
+- 604 checks passed, plus the three runs technik, win and kompakt without errors
+- Only read with real data: BatteryHub no longer appears, GitHub was reachable
+- Not checked: a real update through GitHub and an installed Sidekick Monitor. Its key is calculated from the appId, the calculation matches the WinGet manifest for the foreign Battery Hub.
 
-## Schritte für Nils
-Keine. Push und Version gibst du selbst frei.
+## Steps for Nils
+None. You approve the push and version yourself.
 
 ## Commits
 - faab1d3 Program updates: stop matching GitHub programs to unrelated WinGet packages

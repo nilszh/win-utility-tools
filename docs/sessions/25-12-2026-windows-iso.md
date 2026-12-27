@@ -1,44 +1,44 @@
-# Seite „Windows-ISO“ (0.6.0)
+# "Windows ISO" page (0.6.0)
 
-**Stand:** 25-12-2026 21:50:58
+**As of:** 25-12-2026 21:50:58
 
-## Thema
-Der letzte offene Punkt aus dem Mockup: aus einer Original-ISO ein eigenes Installationsmedium für Windows 11 erstellen.
+## Topic
+The last open point from the mock-up: create our own installation medium for Windows 11 from an original ISO.
 
-## Lösung
-- **Original wählen:** WUT lädt keine ISO, der Knopf öffnet die Seite von Microsoft. Ein eigener Leser für UDF liest die Datei nur lesend, ohne sie einzubinden. Er zeigt Name, Größe und Editionen. Windows 10, Windows Server, beschädigte und schon angepasste ISOs lehnt WUT mit Begründung ab.
-- **Anpassen:** Apps weglassen, Treiber dieses PCs, vorgemerkte Tweaks, wie im Mockup.
-- **Erstellen:** Windows' eigene Schnittstelle IMAPI2FS baut die neue ISO. Die Dateien fließen direkt von der alten in die neue, nichts wird ausgepackt. install.wim bleibt unverändert. Die neue ISO startet über UEFI und BIOS, bei ARM nur über UEFI.
-- **Antwortdatei** (`Autounattend.xml`): Apps und Einstellungen für den ganzen PC laufen während der Installation, persönliche Einstellungen bei der ersten Anmeldung. Sie wählt keinen Datenträger, enthält kein Kennwort und keinen Produktschlüssel, umgeht keine Anforderungen und schaltet nur dann etwas ab, wenn genau dieser Tweak vorgemerkt ist.
-- **Treiber:** `pnputil /export-driver` in den Ordner `$WinPEDriver$`. Den liest das Windows Setup von selbst.
-- **Sicherheit:** Geschrieben wird in eine Arbeitsdatei neben dem Ziel. Erst nach der Prüfung bekommt sie den richtigen Namen. Bei Abbruch oder Fehler wird nur gelöscht, was WUT selbst angelegt hat. Quelle und Ziel dürfen nicht dieselbe Datei sein, auch nicht über einen Hardlink. Vorhandene Ziele werden nur nach Nachfrage ersetzt.
+## Solution
+- **Choose the original:** WUT does not download an ISO, the button opens Microsoft's page. A reader of our own for UDF reads the file read-only, without mounting it. It shows name, size and editions. WUT rejects Windows 10, Windows Server, damaged and already customized ISOs with a reason.
+- **Customize:** leave out apps, drivers of this PC, queued tweaks, as in the mock-up.
+- **Create:** Windows' own interface IMAPI2FS builds the new ISO. The files flow directly from the old to the new one, nothing is unpacked. install.wim stays unchanged. The new ISO starts through UEFI and BIOS, on ARM only through UEFI.
+- **Answer file** (`Autounattend.xml`): Apps and settings for the whole PC run during the installation, personal settings at the first sign-in. It chooses no disk, contains no password and no product key, bypasses no requirements and only switches something off if exactly this tweak is queued.
+- **Drivers:** `pnputil /export-driver` into the folder `$WinPEDriver$`. Windows Setup reads it by itself.
+- **Safety:** Writing goes to a working file next to the target. It only gets the right name after the check. On cancellation or an error only what WUT created itself is deleted. Source and target must not be the same file, also not through a hard link. Existing targets are only replaced after a confirmation.
 
-### Fehler, den die Tests gefunden haben
-IMAPI stellt bei einem Startabbild von genau 1,44 MB auf Diskette um. So groß ist auch `efisys.bin` von Microsoft. WUT schaltet das danach wieder aus.
+### Error found by the tests
+With a boot image of exactly 1.44 MB, IMAPI switches to floppy disk. Microsoft's `efisys.bin` is exactly that size too. WUT switches this off again afterwards.
 
-### Abweichungen vom Mockup
-- **Kein USB-Stick:** WUT soll keine Datenträger löschen. Die Seite erklärt stattdessen, wie es weitergeht.
-- **Speicherplatz:** Benötigt wird etwa die Größe der ISO statt 20 GB, weil nichts ausgepackt wird.
+### Deviations from the mock-up
+- **No USB stick:** WUT should not erase disks. Instead the page explains how to continue.
+- **Disk space:** What is needed is about the size of the ISO instead of 20 GB because nothing is unpacked.
 
-## Geänderte Dateien
-src/Iso.cs (neu), src/IsoSeite.cs (neu), src/Fenster.cs, src/Kern.cs, src/Seiten.cs, tests/Tests.cs, README.md, README.de.md, webseite/ (index.html, changelog.html, de/index.html, de/neuerungen.html)
+## Changed files
+src/Iso.cs (new), src/IsoSeite.cs (new), src/Fenster.cs, src/Kern.cs, src/Seiten.cs, tests/Tests.cs, README.md, README.de.md, webseite/ (index.html, changelog.html, de/index.html, de/neuerungen.html)
 
 ## Tests
-- 9102 Prüfungen bestanden, 0 fehlgeschlagen. Alle acht Bildläufe (technik, win, kompakt, ablauf, auch mit `-de`) ohne Fehler.
-- Kleine, selbst erzeugte Test-ISO: neue ISO gebaut, von Windows lesend eingebunden, alle Prüfsummen gleich, wieder ausgehängt. Beide Starteinträge geprüft.
-- Einmalig mit einer 5 GB großen Datei: Inhalt gleich.
-- Klicklauf auf der Seite: falsche ISO, Auswahl, Nachfrage, Erstellen, Ersetzen, Abbrechen, Platzmangel, Quelle als Ziel.
-- Normaler Build mit 0.6.0 und `webseite/pruefen.sh` laufen durch.
+- 9102 checks passed, 0 failed. All eight picture runs (technik, win, kompakt, ablauf, also with `-de`) without errors.
+- Small test ISO created ourselves: new ISO built, mounted read-only by Windows, all checksums the same, unmounted again. Both boot entries checked.
+- Once with a 5 GB file: content the same.
+- Click run on the page: wrong ISO, selection, confirmation, creating, replacing, cancelling, lack of space, source as target.
+- Normal build with 0.6.0 and `webseite/pruefen.sh` pass.
 
-## Nicht geprüft
-- Eine echte ISO von Microsoft. Der Leser kennt bisher nur ISOs, die Windows selbst erzeugt hat.
-- Starten und Installieren von der neuen ISO, auch auf ARM. Damit auch nicht, ob Apps, Tweaks und Treiber im Windows Setup wirklich ankommen.
-- Der echte Treiberexport, in den Tests ist er nachgestellt. Einzelne Treiber können das Setup ab 24H2 laut Berichten stören (Fehler 0x80070103).
-- Windows kann manche Apps später selbst wieder installieren.
+## Not checked
+- A real ISO from Microsoft. So far the reader only knows ISOs that Windows itself created.
+- Starting and installing from the new ISO, also on ARM. So also not whether apps, tweaks and drivers really arrive in Windows Setup.
+- The real driver export, it is simulated in the tests. According to reports, single drivers can disturb the setup from 24H2 on (error 0x80070103).
+- Windows may later reinstall some apps by itself.
 
-## Schritte für Nils
-1. Vor dem Release mit einer echten Windows-11-ISO eine neue erstellen und in einer virtuellen Maschine installieren, erst ohne, dann mit Tweaks.
-2. Pushen und Version 0.6.0 freigeben. Vorher das Datum in `webseite/changelog.html` und `webseite/de/neuerungen.html` eintragen.
+## Steps for Nils
+1. Before the release, create a new ISO from a real Windows 11 ISO and install it in a virtual machine, first without, then with tweaks.
+2. Approve the push and version 0.6.0. Before that, enter the date in `webseite/changelog.html` and `webseite/de/neuerungen.html`.
 
 ## Commits
 - e4717d8 Add the Windows ISO page
