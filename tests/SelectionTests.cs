@@ -38,7 +38,7 @@ namespace WinUtilityTools
         // ---------- Was sich anhaken lässt ----------
         static void Auswahlliste(Fenster f)
         {
-            var pr = Json.Lade<Dictionary<string, string[][]>>("programme.json").Values.SelectMany(x => x).ToList(); var ap = Json.Lade<string[][]>("windows-apps.json"); var tw = Json.Lade<Dictionary<string, Tweak[]>>("tweaks.json").Values.SelectMany(x => x).ToList();
+            var pr = Json.Lade<Dictionary<string, string[][]>>("programs.json").Values.SelectMany(x => x).ToList(); var ap = Json.Lade<string[][]>("windows-apps.json"); var tw = Json.Lade<Dictionary<string, Tweak[]>>("tweaks.json").Values.SelectMany(x => x).ToList();
             var direkt = pr.Where(p => GitHub.Ist(p[0]) || Direkt.Ist(p[0])).Select(p => p[1]).ToList(); Func<string, string> weg = n => T("Remove " + n, n + " entfernen");
             foreach (var seite in new[] { "Installationspaket", "Windows-ISO" })
             {
@@ -103,7 +103,7 @@ namespace WinUtilityTools
             t.reg = new[] { B + @"\Aktiv|Probe|1|" }; try { var mit = alles(); Registrierung.Schreib(B + @"\Aktiv", "Probe", 7, Microsoft.Win32.RegistryValueKind.DWord); Ist(!TweakKern.Aktiv(t) && alles() == mit, "ein anderer Wert auf diesem PC ändert nichts"); } finally { t.reg = echt; }
 
             // Alles auf einmal: jede Seite nimmt alles auf, was sie anbietet, und die Grenzen von Windows halten.
-            foreach (var x in f.AlleTweaks) foreach (var z in new[] { f.fuerPaket, f.fuerIso }) z.Nimm((f.UpdateTweaks.Contains(x) ? "u:" : "t:") + x.id); var pr = Json.Lade<Dictionary<string, string[][]>>("programme.json").Values.SelectMany(x => x).Where(p => !GitHub.Ist(p[0]) && !Direkt.Ist(p[0])).ToList(); foreach (var p in pr) foreach (var z in new[] { f.fuerPaket, f.fuerIso }) z.Nimm("p:" + p[0]);
+            foreach (var x in f.AlleTweaks) foreach (var z in new[] { f.fuerPaket, f.fuerIso }) z.Nimm((f.UpdateTweaks.Contains(x) ? "u:" : "t:") + x.id); var pr = Json.Lade<Dictionary<string, string[][]>>("programs.json").Values.SelectMany(x => x).Where(p => !GitHub.Ist(p[0]) && !Direkt.Ist(p[0])).ToList(); foreach (var p in pr) foreach (var z in new[] { f.fuerPaket, f.fuerIso }) z.Nimm("p:" + p[0]);
             foreach (var a in Json.Lade<string[][]>("windows-apps.json")) f.fuerPaket.Nimm("a:" + a[0]); k = f.Gewaehlt(f.fuerPaket).Select(p => p.K).ToList(); Ist(Sortiert(k) == Sortiert(f.fuerPaket.K) && Paket.Skript(k, new Version(1, 0, 0), false).Length > 10000 && k.Count(x => x.StartsWith("u:")) == 1, "alles auf einmal ins Paket: " + k.Count);
             Ist(string.Concat(k.Select(x => x[0]).Distinct()) == "patu", "Reihenfolge: Programme, Apps, Tweaks");
             w = f.IsoAuswahl(); Ist(w.Tweaks.Length == f.AlleTweaks.Count() - 1 && w.Apps.Length > 0 && pr.All(p => w.Paket.Contains("'" + Winget.Installation(p[0]) + "'")) && !w.Paket.Contains("Art = 'Tweak'; Name"), "alles auf einmal in die ISO, Tweaks nicht doppelt");

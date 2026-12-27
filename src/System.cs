@@ -752,7 +752,7 @@ namespace WinUtilityTools
 
         public static List<Geraet> Lies()
         {
-            var hl = Json.Lade<Hersteller[]>("hersteller.json");
+            var hl = Json.Lade<Hersteller[]>("vendors.json");
             var l = new List<Geraet>();
             Action<Geraet, string> dazu = (g, h) => { Verlinke(g, h, hl); l.Add(g); };
             var treiber = Frage(@"root\cimv2", "SELECT DeviceID,DriverVersion,DriverDate FROM Win32_PnPSignedDriver WHERE DeviceClass='DISPLAY' OR DeviceClass='NET' OR DeviceClass='MEDIA'")

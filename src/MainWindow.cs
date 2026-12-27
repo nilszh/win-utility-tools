@@ -88,7 +88,7 @@ namespace WinUtilityTools
             LiesZugang(); PasseFenster(true);
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
             UseLayoutRounding = true;
-            Resources.MergedDictionaries.Add((ResourceDictionary)XamlReader.Parse(Json.Ressource("Stil.xaml")));
+            Resources.MergedDictionaries.Add((ResourceDictionary)XamlReader.Parse(Json.Ressource("Style.xaml")));
 
             BaueUnten();
             // Mit Tab kommt zuerst das Menü, dann die Version darunter.
@@ -158,7 +158,7 @@ namespace WinUtilityTools
             systemfarben = Systemstand(); Faerbe(Resources, akzent, kontrast, fokusStark); Titelleiste(); Zeichne();
         }
 
-        // Farben und Maße für Stil.xaml. Auch das Setup sieht so aus.
+        // Farben und Maße für Style.xaml. Auch das Setup sieht so aus.
         internal static void Faerbe(ResourceDictionary r, string akzent, bool kontrast = false, bool fokusStark = false)
         {
             // Ist in Windows ein Kontrastdesign an, gelten dessen Farben, immer als Paar: Text auf Grund und Text auf Auswahl.

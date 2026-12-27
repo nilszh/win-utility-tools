@@ -4,6 +4,6 @@
 !*.js
 !*.svg
 !nginx.conf
-!pruefen.sh
-!bilder
+!check.sh
+!images
 !de

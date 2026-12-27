@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="marke/wut-schriftzug.svg" alt="WUT – Win Utility Tools" width="465">
+<img src="brand/wut-wordmark.svg" alt="WUT – Win Utility Tools" width="465">
 
 # WUT – Win Utility Tools
 
@@ -108,13 +108,13 @@ The program reads the icons of installed programs from your PC. It downloads the
 
 ## Adding to the lists
 
-The lists are JSON files in `daten/`. Every text appears twice, English first, then German.
+The lists are JSON files in `data/`. Every text appears twice, English first, then German.
 
-- **Program** (`programme.json`): `["WinGet ID", "Name", "English description", "German description"]`. It also needs an entry in `icons.json` with the program's website or the address of an image.
-- **Program directly from the manufacturer** (`direkt.json`): the ID `direkt:name` in `programme.json` points to an entry with the address, allowed servers (`hosts`), and signing company (`firma`). `version` and `sha256` belong together. Leave both out if the address always delivers the latest version.
+- **Program** (`programs.json`): `["WinGet ID", "Name", "English description", "German description"]`. It also needs an entry in `icons.json` with the program's website or the address of an image.
+- **Program directly from the manufacturer** (`direct.json`): the ID `direkt:name` in `programs.json` points to an entry with the address, allowed servers (`hosts`), and signing company (`firma`). `version` and `sha256` belong together. Leave both out if the address always delivers the latest version.
 - **Windows app** (`windows-apps.json`): `["Package", "English name", "German name", "English description", "German description"]`
-- **Tweak or tool** (`tweaks.json`, `werkzeuge.json`): `"name": ["English", "German"]`, and the same for `text` and `knopf` (the button). A registry entry has the form `path|name|new value|Windows default|type`. An empty default means that the value normally doesn't exist, and type `s` stands for text.
-- **Group** (`gruppen.json`): the name shown for each group. The German name in the lists is only the key.
+- **Tweak or tool** (`tweaks.json`, `tools.json`): `"name": ["English", "German"]`, and the same for `text` and `knopf` (the button). A registry entry has the form `path|name|new value|Windows default|type`. An empty default means that the value normally doesn't exist, and type `s` stands for text.
+- **Group** (`groups.json`): the name shown for each group. The German name in the lists is only the key.
 - **Commands and web addresses:** use `«english|german»` for the parts that differ.
 
 The order doesn't matter, because the program sorts everything from A to Z in the selected language. The tests report any text that is missing in one language.
@@ -125,7 +125,7 @@ Windows 11 comes with everything you need, so there is nothing to install:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File build.ps1 -Version 1.0.0
-powershell -ExecutionPolicy Bypass -File build.ps1 -Test; .\ausgabe\Tests.exe
+powershell -ExecutionPolicy Bypass -File build.ps1 -Test; .\output\Tests.exe
 ```
 
 A tag such as `v1.0.0` builds the setup, the portable version, and the single .exe on GitHub and publishes them as a release.

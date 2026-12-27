@@ -81,7 +81,7 @@ foreach ($f in 'powercfg.exe', 'Get-AppxPackage', 'Remove-AppxPackage', 'Get-App
         // ---------- Was hineinkommt ----------
         static void Paketinhalt()
         {
-            var pr = Json.Lade<Dictionary<string, string[][]>>("programme.json").Values.SelectMany(x => x).ToList(); var tw = Json.Lade<Dictionary<string, Tweak[]>>("tweaks.json").Where(g => g.Key != "Windows Update").SelectMany(g => g.Value).ToList(); var ap = Json.Lade<string[][]>("windows-apps.json");
+            var pr = Json.Lade<Dictionary<string, string[][]>>("programs.json").Values.SelectMany(x => x).ToList(); var tw = Json.Lade<Dictionary<string, Tweak[]>>("tweaks.json").Where(g => g.Key != "Windows Update").SelectMany(g => g.Value).ToList(); var ap = Json.Lade<string[][]>("windows-apps.json");
             Func<string, bool, Posten> posten = (k, aus) => new Posten { K = k, Ausfuhr = aus }; var geht = pr.Where(p => !GitHub.Ist(p[0]) && !Direkt.Ist(p[0])).Select(p => "p:" + p[0]).ToList();
             Ist(pr.All(p => (Paket.Grund(posten("p:" + p[0], true)) == null) == geht.Contains("p:" + p[0])) && geht.Count < pr.Count, "Programme direkt vom Hersteller bleiben draußen"); Ist(ap.All(a => Paket.Grund(posten("a:" + a[0], true)) == null) && tw.All(t => Paket.Grund(posten("t:" + t.id, true)) == null) && Paketmodi.All(m => Paket.Grund(posten(m, false)) == null), "Apps, Tweaks und Update-Modi kommen hinein");
             foreach (var k in new[] { "t:standort", "u:standard", "s:x", "r:x", "d:x", "v:Brave.Brave", "c:x", "w:winget" }) Ist(!string.IsNullOrWhiteSpace(Paket.Grund(posten(k, false))), "mit Grund weggelassen: " + k);
@@ -253,7 +253,7 @@ foreach ($f in 'powercfg.exe', 'Get-AppxPackage', 'Remove-AppxPackage', 'Get-App
         static void PaketIso()
         {
             System.Xml.Linq.XNamespace n = "urn:schemas-microsoft-com:unattend"; Func<IsoWahl, System.Xml.Linq.XElement> lies = w => System.Xml.Linq.XDocument.Parse(WindowsIso.Antwortdatei(w, "amd64").Substring(WindowsIso.Antwortdatei(w, "amd64").IndexOf("<unattend"))).Root; Func<System.Xml.Linq.XElement, string, List<string>> befehle = (x, feld) => x.Descendants(n + feld).Select(e => e.Value).ToList();
-            var tw = Json.Lade<Dictionary<string, Tweak[]>>("tweaks.json").Where(g => g.Key != "Windows Update").SelectMany(g => g.Value).ToArray(); var ap = Json.Lade<string[][]>("windows-apps.json").Select(a => a[0]).ToArray(); var alle = Json.Lade<Dictionary<string, string[][]>>("programme.json").Values.SelectMany(x => x).Select(p => p[0]).Where(p => !GitHub.Ist(p) && !Direkt.Ist(p)).Select(p => "p:" + p).ToArray(); var gross = Paket.Skript(alle, new Version(0, 7, 0), true);
+            var tw = Json.Lade<Dictionary<string, Tweak[]>>("tweaks.json").Where(g => g.Key != "Windows Update").SelectMany(g => g.Value).ToArray(); var ap = Json.Lade<string[][]>("windows-apps.json").Select(a => a[0]).ToArray(); var alle = Json.Lade<Dictionary<string, string[][]>>("programs.json").Values.SelectMany(x => x).Select(p => p[0]).Where(p => !GitHub.Ist(p) && !Direkt.Ist(p)).Select(p => "p:" + p).ToArray(); var gross = Paket.Skript(alle, new Version(0, 7, 0), true);
             foreach (var konto in new[] { null, "Max Muster" }) foreach (var rest in new[] { false, true })
             {
                 var wo = (konto == null ? "ohne Konto" : "mit Konto") + (rest ? ", mit allem" : ""); Func<string, IsoWahl> w = p => new IsoWahl { Paket = p, Konto = konto, Apps = rest ? ap : new string[0], Tweaks = rest ? tw : new Tweak[0], OhneInternet = rest, Datenschutz = rest, OhneVerschluesselung = rest, OhnePruefung = rest }; Ist(w(gross).Antwort, "braucht eine Antwortdatei");
@@ -277,7 +277,7 @@ foreach ($f in 'powercfg.exe', 'Get-AppxPackage', 'Remove-AppxPackage', 'Get-App
         }
 
         // ---------- Oberfläche ----------
-        static Posten Programmposten(string id) { return Fenster.PostenProgramm(Json.Lade<Dictionary<string, string[][]>>("programme.json").Values.SelectMany(x => x).First(x => x[0] == id)); }
+        static Posten Programmposten(string id) { return Fenster.PostenProgramm(Json.Lade<Dictionary<string, string[][]>>("programs.json").Values.SelectMany(x => x).First(x => x[0] == id)); }
         static string Paketknopf { get { return T("Add to installation package", "Ins Installationspaket übernehmen"); } }
 
         // Vom Popup auf die Seite, die Übersicht davor und das Speichern in einen Testordner.

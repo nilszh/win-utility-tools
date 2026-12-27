@@ -12,12 +12,12 @@ using System.Threading;
 
 namespace WinUtilityTools
 {
-    // Kennung "direkt:name". Adresse, Version und Prüfsumme stehen in direkt.json, damit die Kennung bei einer neuen Version gleich bleibt.
+    // Kennung "direkt:name". Adresse, Version und Prüfsumme stehen in direct.json, damit die Kennung bei einer neuen Version gleich bleibt.
     public static class Direkt
     {
         // Ohne „version“ liefert der Hersteller immer die neueste Datei. Dann gibt es keine feste Prüfsumme, und es zählt die Signatur.
         public class Quelle { public string hersteller, firma, version, url, sha256, referer, seite; public string[] hosts, danach; }
-        internal static readonly Dictionary<string, Quelle> Quellen = Json.Lade<Dictionary<string, Quelle>>("direkt.json");
+        internal static readonly Dictionary<string, Quelle> Quellen = Json.Lade<Dictionary<string, Quelle>>("direct.json");
         public static bool Ist(string id) { return Quellen.ContainsKey(id); }
         public static string Seite(string id) { return Sprache.Setze(Quellen[id].seite); }
 

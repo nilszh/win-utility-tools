@@ -65,20 +65,20 @@ namespace WinUtilityTools
         {
             var l = new List<KeyValuePair<string, string[]>>(); Action<string, string[]> dazu = (wo, p) => l.Add(new KeyValuePair<string, string[]>(wo, p));
             foreach (var t in Json.Lade<Dictionary<string, Tweak[]>>("tweaks.json").Values.SelectMany(x => x)) { dazu("Tweak " + t.id, t.name); dazu("Tweak " + t.id, t.text); }
-            foreach (var w in Json.Lade<Dictionary<string, Werkzeug[]>>("werkzeuge.json").Values.SelectMany(x => x)) { dazu("Werkzeug " + w.id, w.name); dazu("Werkzeug " + w.id, w.text); dazu("Werkzeug " + w.id, w.knopf); }
-            foreach (var p in Json.Lade<Dictionary<string, string[][]>>("programme.json").Values.SelectMany(x => x)) { dazu("Programm " + p[0], new[] { p[1], p[1] }); dazu("Programm " + p[0], p.Skip(2).Take(2).ToArray()); }
+            foreach (var w in Json.Lade<Dictionary<string, Werkzeug[]>>("tools.json").Values.SelectMany(x => x)) { dazu("Werkzeug " + w.id, w.name); dazu("Werkzeug " + w.id, w.text); dazu("Werkzeug " + w.id, w.knopf); }
+            foreach (var p in Json.Lade<Dictionary<string, string[][]>>("programs.json").Values.SelectMany(x => x)) { dazu("Programm " + p[0], new[] { p[1], p[1] }); dazu("Programm " + p[0], p.Skip(2).Take(2).ToArray()); }
             foreach (var q in Direkt.Quellen.Where(x => x.Value.danach != null)) dazu(q.Key, q.Value.danach);
             foreach (var a in Json.Lade<string[][]>("windows-apps.json")) { Ist(a.Length == 5, "Windows-App vollständig: " + a[0]); dazu("App " + a[0], new[] { a[1], a[2] }); dazu("App " + a[0], new[] { a[3], a[4] }); }
-            var gr = Json.Lade<Dictionary<string, string[]>>("gruppen.json"); foreach (var g in gr) dazu("Gruppe " + g.Key, g.Value);
+            var gr = Json.Lade<Dictionary<string, string[]>>("groups.json"); foreach (var g in gr) dazu("Gruppe " + g.Key, g.Value);
             foreach (var x in l)
             {
                 Ist(x.Value != null && x.Value.Length == 2 && x.Value.All(s => !string.IsNullOrWhiteSpace(s)), "beide Sprachen: " + x.Key); if (x.Value == null || x.Value.Length != 2) continue;
                 Ist(!Falsch(x.Value[0], false), "englischer Text ohne Deutsch: " + x.Key + ": " + x.Value[0]); Ist(!Falsch(x.Value[1], true), "deutscher Text ohne Englisch: " + x.Key + ": " + x.Value[1]);
             }
-            var namen = new[] { "programme.json", "tweaks.json", "werkzeuge.json", "profile.json" }.SelectMany(d => Json.Lade<Dictionary<string, object>>(d).Keys).Distinct().ToList();
+            var namen = new[] { "programs.json", "tweaks.json", "tools.json", "profiles.json" }.SelectMany(d => Json.Lade<Dictionary<string, object>>(d).Keys).Distinct().ToList();
             Ist(namen.All(gr.ContainsKey) && gr.Count == namen.Count, "jede Gruppe hat einen Namen: " + string.Join(", ", namen.Except(gr.Keys).Concat(gr.Keys.Except(namen))));
             // Mitten in Befehlen und Adressen: «englisch|deutsch»
-            foreach (var d in new[] { "programme.json", "icons.json", "tweaks.json", "werkzeuge.json", "hersteller.json", "direkt.json", "Paket.ps1" })
+            foreach (var d in new[] { "programs.json", "icons.json", "tweaks.json", "tools.json", "vendors.json", "direct.json", "Package.ps1" })
             {
                 var r = Json.Ressource(d); var m = Regex.Matches(r, "«([^«»|]+)\\|([^«»|]+)»").Cast<Match>().ToList();
                 Ist(m.Count == r.Count(c => c == '«') && m.Count == r.Count(c => c == '»'), "«englisch|deutsch» vollständig in " + d);
@@ -91,7 +91,7 @@ namespace WinUtilityTools
         static void Quelltext()
         {
             var o = System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, @"..\src"); Ist(Directory.Exists(o), "Quelltext gefunden"); if (!Directory.Exists(o)) return;
-            var schluessel = new HashSet<string>(new[] { "Türkis", "Grün", "Dunkel", "Übersicht", "Aufräumen", "Programme", "Deinstallieren", "Programm-Updates", "Windows-Apps", "Autostart", "Werkzeuge", "Verlauf", "Wiederherstellung", "Einstellungen", "Sicherung", "Deutsch", "aus", "an", "Rot", "Leise", "Laden", "hell", "--nach-update", "programme.json", "werkzeuge.json", "Windows installiert alle Updates wie vorgesehen." }); int aufrufe = 0;
+            var schluessel = new HashSet<string>(new[] { "Türkis", "Grün", "Dunkel", "Übersicht", "Aufräumen", "Programme", "Deinstallieren", "Programm-Updates", "Windows-Apps", "Autostart", "Werkzeuge", "Verlauf", "Wiederherstellung", "Einstellungen", "Sicherung", "Deutsch", "aus", "an", "Rot", "Leise", "Laden", "hell", "--nach-update", "programs.json", "tools.json", "Windows installiert alle Updates wie vorgesehen." }); int aufrufe = 0;
             foreach (var datei in Directory.GetFiles(o, "*.cs").Concat(Directory.GetFiles(System.IO.Path.Combine(o, @"..\setup"), "*.cs")))
             {
                 var q = File.ReadAllText(datei); var n = System.IO.Path.GetFileName(datei); var texte = new List<KeyValuePair<int, string>>(); var leer = new System.Text.StringBuilder(q);
@@ -115,7 +115,7 @@ namespace WinUtilityTools
                         foreach (var x in t) Ist(!Falsch(x.Value, de), (de ? "deutscher" : "englischer") + " Text in seiner Sprache: " + n + ": " + x.Value);
                     }
                 }
-                if (n != "Sprache.cs") foreach (var x in texte.Where(x => !inAufruf.Contains(x.Key) && NurDeutsch.IsMatch(x.Value) && !schluessel.Contains(x.Value))) Ist(Regex.IsMatch(x.Value, @"^(HK|\\)"), "Text ohne Übersetzung: " + n + ": " + x.Value);
+                if (n != "Localization.cs") foreach (var x in texte.Where(x => !inAufruf.Contains(x.Key) && NurDeutsch.IsMatch(x.Value) && !schluessel.Contains(x.Value))) Ist(Regex.IsMatch(x.Value, @"^(HK|\\)"), "Text ohne Übersetzung: " + n + ": " + x.Value);
             }
             Ist(aufrufe > 250, "Aufrufe gefunden: " + aufrufe);
         }
@@ -159,7 +159,7 @@ namespace WinUtilityTools
 
         static void Listen()
         {
-            var pr = Json.Lade<Dictionary<string, string[][]>>("programme.json"); var alle = pr.Values.SelectMany(x => x).ToList();
+            var pr = Json.Lade<Dictionary<string, string[][]>>("programs.json"); var alle = pr.Values.SelectMany(x => x).ToList();
             Ist(string.Join("|", pr.Keys) == "Browser|Kommunikation|Launcher & Spiele|Medien|Werkzeuge|Entwicklung|Runtimes & Treiber", "Kategorien");
             Ist(string.Join("|", pr["Launcher & Spiele"].Where(p => Eintrag.Abschnitt(p) == "Spiele").Select(p => p[1])) == "Valorant|League of Legends|Roblox", "Spiele abgetrennt");
             Ist(alle.Select(p => p[0]).Distinct().Count() == alle.Count, "Programm-Kennungen eindeutig");
@@ -178,7 +178,7 @@ namespace WinUtilityTools
                 foreach (var d in x.dienste ?? new string[0]) { var s = d.Split('|'); Ist(s.Length == 3 && Dienste.Bekannt(s[1]) && Dienste.Bekannt(s[2]), "Dienst " + d); }
                 TweakKern.Aktiv(x); TweakKern.Vorschau(x, true); TweakKern.Vorschau(x, false);
             }
-            var w = Json.Lade<Dictionary<string, Werkzeug[]>>("werkzeuge.json").Values.SelectMany(x => x).ToList();
+            var w = Json.Lade<Dictionary<string, Werkzeug[]>>("tools.json").Values.SelectMany(x => x).ToList();
             // Windows Server, zum Beispiel auf GitHub, hat keine Systemwiederherstellung.
             var server = (Registrierung.Lies(@"HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion", "InstallationType") as string) != "Client";
             Ist(w.Select(x => x.id).Distinct().Count() == w.Count, "Werkzeug-Kennungen eindeutig");
@@ -192,15 +192,15 @@ namespace WinUtilityTools
             Ausfuehrer.PowerShell("foreach($s in " + sk + "){$f=$null;[void][Management.Automation.Language.Parser]::ParseInput([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($s)),[ref]$null,[ref]$f);if($f){throw $f[0].Message}}", null);
             foreach (var p in alle.Where(x => Eintrag.Zusatz(x) != null)) Ist(alle.Any(x => x[0] == Eintrag.Zusatz(p)), "Zusatzprogramm zu " + p[1]);
             var ap = Json.Lade<string[][]>("windows-apps.json");
-            foreach (var p in Json.Lade<Dictionary<string, string[]>>("profile.json").SelectMany(x => x.Value))
+            foreach (var p in Json.Lade<Dictionary<string, string[]>>("profiles.json").SelectMany(x => x.Value))
                 Ist(t.Any(x => "t:" + x.id == p) || alle.Any(x => "p:" + x[0] == p) || ap.Any(x => "a:" + x[0] == p), "Profil-Eintrag " + p);
-            Ist(Json.Lade<Hersteller[]>("hersteller.json").All(h => { Uri u; return Uri.TryCreate(Sprache.Setze(h.url), UriKind.Absolute, out u) && u.Scheme == "https"; }), "Hersteller-Adressen");
+            Ist(Json.Lade<Hersteller[]>("vendors.json").All(h => { Uri u; return Uri.TryCreate(Sprache.Setze(h.url), UriKind.Absolute, out u) && u.Scheme == "https"; }), "Hersteller-Adressen");
         }
 
         // OneDrive und Energieplan mit Attrappen: Registry-Pfade zeigen auf den Testschlüssel, Programme sind Funktionen im Skript. Nichts davon erreicht Windows.
         static void Skripte()
         {
-            var w = Json.Lade<Dictionary<string, Werkzeug[]>>("werkzeuge.json").Values.SelectMany(x => x).ToDictionary(x => x.id);
+            var w = Json.Lade<Dictionary<string, Werkzeug[]>>("tools.json").Values.SelectMany(x => x).ToDictionary(x => x.id);
             foreach (var x in w.Values.Where(x => x.id.StartsWith("dns-") && x.id != "dns-auto"))
             {
                 var ip = Regex.Matches(x.befehl, "'([0-9a-f.:]+)'").Cast<Match>().Select(m => System.Net.IPAddress.Parse(m.Groups[1].Value)).ToList();
@@ -299,7 +299,7 @@ namespace WinUtilityTools
             var ok = "sha256:" + new string('a', 64); Ist(gh("https://github.com/A/B/x", ok) != null && gh("https://github.com/A/Bx/x", ok) == null && gh("https://github.com/A/B/x", null) == null, "GitHub-Installer nur mit Prüfsumme und richtiger Adresse");
             Ist(Aktualisierung.LiesVersion("v1.2.10") > Aktualisierung.LiesVersion("1.2.9") && Aktualisierung.LiesVersion("neu") == null && Aktualisierung.LiesVersion("v1.2.3-beta") == null, "Versionen vergleichen");
             var zeit = Wiederherstellung.LiesZeit("20261224232300.000000-000"); Ist(zeit.ToUniversalTime() == new DateTime(2026, 12, 24, 23, 23, 0), "Zeit der Wiederherstellungspunkte");
-            var g = new Geraet { Modell = "B650 X" }; Hardware.Verlinke(g, "ASUSTeK COMPUTER INC.", Json.Lade<Hersteller[]>("hersteller.json")); Ist(g.Hersteller == "ASUS" && g.Url.EndsWith("B650%20X"), "Hersteller-Link");
+            var g = new Geraet { Modell = "B650 X" }; Hardware.Verlinke(g, "ASUSTeK COMPUTER INC.", Json.Lade<Hersteller[]>("vendors.json")); Ist(g.Hersteller == "ASUS" && g.Url.EndsWith("B650%20X"), "Hersteller-Link");
             var s = Ausfuehrer.PowerShell("Write-Output 'äöü→'", null); Ist(s.Trim() == "äöü→", "Umlaute aus PowerShell: " + s);
         }
 
@@ -393,7 +393,7 @@ namespace WinUtilityTools
             Func<string, string> s = x => string.Join("|", x.Split('|').OrderBy(y => y, AbisZ.Regel));
             Ist(s("Zoom|ähnlich|Birne|apfel|Öl|Orange|Ofen|zebra") == "ähnlich|apfel|Birne|Ofen|Öl|Orange|zebra|Zoom", "A bis Z mit Umlauten: " + s("Zoom|ähnlich|Birne|apfel|Öl|Orange|Ofen|zebra"));
             Ist(s("Teil 10|teil 9|Teil 2|7-Zip") == "7-Zip|Teil 2|teil 9|Teil 10", "Zahlen zählen als Zahl"); Ist(AbisZ.Regel.Compare("STEAM", "steam") == 0 && AbisZ.Regel.Compare(null, "a") < 0, "Groß und klein gleich");
-            var roh = Json.Lade<Dictionary<string, string[][]>>("programme.json"); var pr = AbisZ.Programme(roh);
+            var roh = Json.Lade<Dictionary<string, string[][]>>("programs.json"); var pr = AbisZ.Programme(roh);
             Ist(pr.Keys.SequenceEqual(roh.Keys) && pr.All(g => g.Value.Length == roh[g.Key].Length), "Kategorien bleiben in ihrer Reihenfolge");
             foreach (var g in pr)
             {
@@ -486,7 +486,7 @@ namespace WinUtilityTools
                 Ist(s.Length > 18 && s.EndsWith(".") && !s.Contains("..") && !s.Contains("  ") && s != p.Art(), "Erklärung in ganzen Sätzen: " + wo); Ist(!Falsch(Regex.Replace(s, @"\([a-z.]+\.com\)", ""), Sprache.Deutsch), "Erklärung in der richtigen Sprache: " + wo);
                 Ist(d.Trim().Length > 3 && !d.Contains("\n\n") && !d.EndsWith("\n"), "Technisches dazu: " + p.K + ": " + d); Ist(s.Contains(was), "Erklärung nennt „" + was + "“: " + wo); Ist(d.Contains(technisch), "Technisches nennt „" + technisch + "“: " + p.K + ": " + d);
             };
-            var pr = Json.Lade<Dictionary<string, string[][]>>("programme.json").Values.SelectMany(x => x).ToList(); var fenster = T("own window", "eigenes Fenster");
+            var pr = Json.Lade<Dictionary<string, string[][]>>("programs.json").Values.SelectMany(x => x).ToList(); var fenster = T("own window", "eigenes Fenster");
             foreach (var p in pr)
             {
                 var id = p[0]; var x = Fenster.PostenProgramm(p); erklaert(x, fenster, Direkt.Ist(id) ? Direkt.Quellen[id].url : GitHub.Ist(id) ? "github.com/" + GitHub.Projekt(id) : id); Ist(Fenster.Folgen(x).StartsWith(Eintrag.Text(p)), "sagt, was das Programm ist: " + id);
@@ -500,7 +500,7 @@ namespace WinUtilityTools
             foreach (var a in Json.Lade<string[][]>("windows-apps.json")) { var x = Fenster.PostenApp(a); erklaert(x, T("for all users", "für alle Benutzer"), a[0]); erklaert(x, "Microsoft Store", a[0]); }
             var alle = Json.Lade<Dictionary<string, Tweak[]>>("tweaks.json");
             foreach (var t in alle.Values.SelectMany(x => x)) erklaert(Fenster.PostenTweak(t), TweakKern.Aktiv(t) ? "" : t.Text, "");
-            foreach (var w in Json.Lade<Dictionary<string, Werkzeug[]>>("werkzeuge.json").Values.SelectMany(x => x).Where(x => x.befehl != null)) { erklaert(Fenster.PostenWerkzeug(w), w.Text, Sprache.Setze(w.befehl)); Ist(Fenster.Folgen(Fenster.PostenWerkzeug(w)).Contains(T("restart your PC", "Neustart des PCs")) || !w.neustart, "Neustart genannt: " + w.id); }
+            foreach (var w in Json.Lade<Dictionary<string, Werkzeug[]>>("tools.json").Values.SelectMany(x => x).Where(x => x.befehl != null)) { erklaert(Fenster.PostenWerkzeug(w), w.Text, Sprache.Setze(w.befehl)); Ist(Fenster.Folgen(Fenster.PostenWerkzeug(w)).Contains(T("restart your PC", "Neustart des PCs")) || !w.neustart, "Neustart genannt: " + w.id); }
             foreach (var m in Aufraeumen.Liste()) { m.Groesse = 5242880; erklaert(Fenster.PostenMuell(m), "5 MB", ""); erklaert(Fenster.PostenMuell(m), T("can't be brought back", "lassen sich nicht zurückholen"), m.Ort()); }
 
             // Ein- und Ausschalten mit alten und neuen Werten, mit und ohne Sicherung, nur im Probe-Schlüssel.
@@ -525,7 +525,7 @@ namespace WinUtilityTools
         // Ohne Netz: WinGet-Zeilen, Einträge und GitHub-Antworten sind vorgegeben.
         static void Updates()
         {
-            var pr = Json.Lade<Dictionary<string, string[][]>>("programme.json").Values.SelectMany(x => x).ToList();
+            var pr = Json.Lade<Dictionary<string, string[][]>>("programs.json").Values.SelectMany(x => x).ToList();
             foreach (var p in pr.Where(p => GitHub.Ist(p[0]))) Ist(GitHubUpdates.Bekannt(p[0]), "Kennzeichen fehlt: " + p[1]);
             Func<string, string, string, string, ArpEintrag> e = (k, n, v, h) => new ArpEintrag { Arp = @"ARP\Machine\X64\" + k, Name = n, Version = v, Hersteller = h };
             var hub = e("{7E0B5C2A-3F4D-4C8E-9B61-2D5A8F1C4E93}_is1", "BatteryHub", "1.1.5", "BatteryHub contributors");
@@ -649,7 +649,7 @@ namespace WinUtilityTools
                 Ersatz.Antworte = p => Ersatz.Json(200, Antwort("v8.0.0", "fremd/x")); Ist(Fehltext(() => Aktualisierung.Hole("v8.0.0")).Contains(T("expected GitHub project", "erwarteten GitHub-Projekt")), "fremde Adresse abgelehnt");
 
                 // Programm-Updates: Ein bekanntes Update bleibt trotz Limit in der Liste, der Grund steht dabei.
-                var hub = Json.Lade<Dictionary<string, string[][]>>("programme.json").Values.SelectMany(x => x).First(p => p[1] == "BatteryHub"); var da = new[] { new ArpEintrag { Arp = @"ARP\Machine\X64\{7E0B5C2A-3F4D-4C8E-9B61-2D5A8F1C4E93}_is1", Name = "BatteryHub", Version = "1.1.5", Hersteller = "BatteryHub contributors" } };
+                var hub = Json.Lade<Dictionary<string, string[][]>>("programs.json").Values.SelectMany(x => x).First(p => p[1] == "BatteryHub"); var da = new[] { new ArpEintrag { Arp = @"ARP\Machine\X64\{7E0B5C2A-3F4D-4C8E-9B61-2D5A8F1C4E93}_is1", Name = "BatteryHub", Version = "1.1.5", Hersteller = "BatteryHub contributors" } };
                 var offen = new List<Ungeprueft>(); Func<bool, string> liste = frisch => { offen.Clear(); return string.Join("|", GitHubUpdates.Suche(da, new[] { hub }, x => frisch ? GitHub.Neueste(x) : GitHub.NeuesteOderGemerkt(x), 9000, offen).Select(u => u.Neu)); };
                 frei(); Ersatz.Antworte = p => Ersatz.Json(200, Antwort("v2.0", GitHub.Projekt(hub[0]))); Ist(liste(false) == "2.0" && liste(false) == "2.0" && anzahl() == 1 && offen.Count == 0 && liste(true) == "2.0" && anzahl() == 2, "Programm-Updates merken, Klick fragt neu");
                 Ersatz.Antworte = p => Ersatz.Json(403, "{}", "X-RateLimit-Remaining: 0", "X-RateLimit-Reset: " + (GitHub.Jetzt + 1200)); Ist(liste(true) == "2.0" && offen.Count == 1 && offen[0].Grund.Message.Contains(zuViele), "bekanntes Update bleibt beim Limit stehen");
@@ -703,7 +703,7 @@ namespace WinUtilityTools
 
         static void Direktes()
         {
-            var ids = Json.Lade<Dictionary<string, string[][]>>("programme.json").Values.SelectMany(x => x).Select(p => p[0]).ToList();
+            var ids = Json.Lade<Dictionary<string, string[][]>>("programs.json").Values.SelectMany(x => x).Select(p => p[0]).ToList();
             Ist(ids.Where(Direkt.Ist).OrderBy(x => x).SequenceEqual(Direkt.Quellen.Keys.OrderBy(x => x)) && ids.Count(x => x.StartsWith("direkt:")) == 5, "jede direkte Kennung hat eine Quelle");
             foreach (var x in Direkt.Quellen)
             {
@@ -1432,7 +1432,7 @@ namespace WinUtilityTools
             // Jede Art, die vorgemerkt werden kann, alle aufgeklappt.
             f.Oeffne("Übersicht"); Pumpe(100); var probe = StartBeispiele(); Action alle = () =>
             {
-                f.Merke(Fenster.PostenProgramm(new[] { "Brave.Brave", "Brave", "Browser with an ad blocker", "Browser mit Werbeblocker" })); f.Merke(Fenster.PostenProgramm(Json.Lade<Dictionary<string, string[][]>>("programme.json").Values.SelectMany(x => x).First(x => x[0] == "direkt:nvidia-app")));
+                f.Merke(Fenster.PostenProgramm(new[] { "Brave.Brave", "Brave", "Browser with an ad blocker", "Browser mit Werbeblocker" })); f.Merke(Fenster.PostenProgramm(Json.Lade<Dictionary<string, string[][]>>("programs.json").Values.SelectMany(x => x).First(x => x[0] == "direkt:nvidia-app")));
                 f.Merke(Fenster.PostenUpdate(new ProgrammUpdate { Id = "Probe.A", Name = "Probe A", Alt = "1.0", Neu = "2.0" })); f.Merke(Fenster.PostenEntfernen(new Installiertes { Name = "Probe B", Version = "2.0", Hersteller = "Probe GmbH", Arp = new[] { @"ARP\User\X64\WUT-Probe" } })); f.Merke(Fenster.PostenApp(Json.Lade<string[][]>("windows-apps.json")[0]));
                 var tw = Json.Lade<Dictionary<string, Tweak[]>>("tweaks.json"); f.Merke(Fenster.PostenTweak(tw.Values.SelectMany(x => x).First(x => x.id == "standort"))); f.Merke(Fenster.PostenModus(tw["Windows Update"][1], tw["Windows Update"])); f.Merke(Fenster.PostenAutostart(probe[0])); f.Merke(Fenster.PostenLoeschen(probe[5]));
                 f.Merke(Fenster.PostenMuell(new Muell { Id = "probe", Name = () => T("Thumbnails", "Miniaturansichten"), Text = () => T("Windows creates them again when needed", "Windows legt sie bei Bedarf neu an"), Ort = () => @"C:\Probe\thumbcache_*.db", Groesse = 52428800 }));
@@ -1736,7 +1736,7 @@ namespace WinUtilityTools
             Klick(f, Alle<System.Windows.Controls.Button>(f).Select(x => System.Windows.Automation.AutomationProperties.GetName(x)).First(x => x.StartsWith("WUT "))); Klick(f, T("Older version …", "Ältere Version …")); zu(); Knips(f, System.IO.Path.Combine(ordner, "limit-aeltere.png")); Klick(f, T("Close", "Schließen"));
             f.neueVersion = new GitHub.Release { tag_name = "v9.0.0" }; f.Oeffne("Übersicht"); Pumpe(100); Klick(f, T("Update now", "Jetzt aktualisieren")); zu(); Klick(f, T("Close", "Schließen")); f.neueVersion = null;
             Ist(Ersatz.Gefragt.Count == 1, "nach dem Limit nicht weiter gefragt: " + Ersatz.Gefragt.Count);
-            var id = Json.Lade<Dictionary<string, string[][]>>("programme.json").Values.SelectMany(x => x).First(p => p[1] == "BatteryHub")[0]; Exception grund = null; try { GitHub.Neueste(id); } catch (Meldung x) { grund = x; }
+            var id = Json.Lade<Dictionary<string, string[][]>>("programs.json").Values.SelectMany(x => x).First(p => p[1] == "BatteryHub")[0]; Exception grund = null; try { GitHub.Neueste(id); } catch (Meldung x) { grund = x; }
             var echt = f.updates; var offen = f.updatesOffen; f.updates = new List<ProgrammUpdate>(); f.updatesOffen = new[] { "BatteryHub", "Sidekick Monitor", "TailRemote" }.Select(x => new Ungeprueft { Name = x, Grund = grund }).ToList();
             f.Oeffne("Programm-Updates"); Pumpe(200); Ist(Steht(f, "BatteryHub, Sidekick Monitor, TailRemote.\n" + text) && Da(f, T("Check again", "Neu suchen")), "Limit bei den Programm-Updates, neu suchen auch ohne Fund"); Knips(f, System.IO.Path.Combine(ordner, "limit-programme.png"));
             f.Width = b; f.Height = h; Pumpe(200); Knips(f, System.IO.Path.Combine(ordner, "limit-programme-breit.png")); f.updates = echt; f.updatesOffen = offen;
@@ -1798,7 +1798,7 @@ namespace WinUtilityTools
         // Was auf der Seite Programme steht, je Kategorie von oben nach unten. Installiertes trägt ein *.
         static Dictionary<string, List<string>> Angezeigt(Fenster f)
         {
-            var d = new Dictionary<string, List<string>>(); List<string> l = null; var kategorien = Json.Lade<Dictionary<string, string[][]>>("programme.json").Keys;
+            var d = new Dictionary<string, List<string>>(); List<string> l = null; var kategorien = Json.Lade<Dictionary<string, string[][]>>("programs.json").Keys;
             foreach (var b in Alle<System.Windows.Controls.Primitives.ButtonBase>(f).Where(x => x.IsVisible))
             {
                 var n = System.Windows.Automation.AutomationProperties.GetName(b);
@@ -1813,7 +1813,7 @@ namespace WinUtilityTools
             var ende = DateTime.Now.AddSeconds(90); do Pumpe(300); while (!f.Bereit && DateTime.Now < ende);
             var inst = f.installiert; var apps = f.vorhandeneApps; f.OhneLadefehler();
             var da = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Brave.Brave", "Mozilla.Firefox", "Discord.Discord", "Valve.Steam", "ElectronicArts.EADesktop", "RiotGames.LeagueOfLegends.EUW" };
-            var xbox = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Microsoft.GamingApp" }; var pr = AbisZ.Programme(Json.Lade<Dictionary<string, string[][]>>("programme.json"));
+            var xbox = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Microsoft.GamingApp" }; var pr = AbisZ.Programme(Json.Lade<Dictionary<string, string[][]>>("programs.json"));
             const string spiele = "Launcher & Spiele", launcher = "Battle.net|Blitz|CurseForge|Epic Games Launcher|GeForce NOW|GOG Galaxy|Heroic Games Launcher|itch.io|Modrinth|Moonlight|OP.GG|Overwolf|Playnite|Prism Launcher|Rockstar Games Launcher|Sunshine|Ubisoft Connect";
             Func<string, string> zeige = k => { List<string> l; return Angezeigt(f).TryGetValue(k, out l) ? string.Join("|", l) : ""; }; Action<string, string, string> gleich = (k, soll, was) => { var s = zeige(k); Ist(s == soll, was + ": " + s); };
             Func<bool> nurAbisZ = () => { var a = Angezeigt(f); return a.Count == pr.Count && a.All(g => g.Value.Select(x => x.TrimEnd('*')).SequenceEqual(pr[g.Key].Select(p => p[1]))); };
@@ -1847,7 +1847,7 @@ namespace WinUtilityTools
             var echt = f.updates; var offen = f.updatesOffen; Ist(echt != null, "Updates geladen"); if (echt == null) return;
             if (Installierte.Alle().Any(e => e.Hersteller == "BatteryHub contributors")) Ist(!echt.Any(u => u.Id == "DORON177.BatteryHub" && u.Name == "BatteryHub"), "BatteryHub nicht über WinGet angeboten");
             Console.WriteLine("BatteryHub in der echten Liste: " + echt.Count(u => u.Name.StartsWith("BatteryHub")) + ", auf GitHub nicht geprüft: " + offen.Count);
-            f.updates = new List<ProgrammUpdate> { new ProgrammUpdate { Id = Json.Lade<Dictionary<string, string[][]>>("programme.json").Values.SelectMany(x => x).First(p => p[1] == "BatteryHub")[0], Name = "BatteryHub", Alt = "1.1.5", Neu = "9.0" } }; f.updatesOffen = new List<Ungeprueft> { new Ungeprueft { Name = "TailRemote", Grund = new Meldung("Probe one.", "Probe eins.") } };
+            f.updates = new List<ProgrammUpdate> { new ProgrammUpdate { Id = Json.Lade<Dictionary<string, string[][]>>("programs.json").Values.SelectMany(x => x).First(p => p[1] == "BatteryHub")[0], Name = "BatteryHub", Alt = "1.1.5", Neu = "9.0" } }; f.updatesOffen = new List<Ungeprueft> { new Ungeprueft { Name = "TailRemote", Grund = new Meldung("Probe one.", "Probe eins.") } };
             f.Oeffne("Programm-Updates"); Pumpe(200); Ist(Steht(f, T("Not checked on GitHub: TailRemote", "Auf GitHub nicht geprüft: TailRemote")), "Hinweis bei GitHub-Fehler"); Klick(f, "BatteryHub"); Knips(f, System.IO.Path.Combine(ordner, "ablauf-programmupdate.png")); Klick(f, T("Apply", "Anwenden"));
             Ist(Steht(f, T("This will be changed", "Das wird geändert")) && Steht(f, T("Update from 1.1.5 to 9.0", "Von 1.1.5 auf 9.0 aktualisieren")) && Steht(f, "github.com/krisgfx9/") && Steht(f, T("license terms", "Lizenzbedingungen")), "Vorschau GitHub-Update"); Knips(f, System.IO.Path.Combine(ordner, "ablauf-programmupdate-vorschau.png")); Klick(f, T("Cancel", "Abbrechen"));
             Klick(f, "BatteryHub"); Ist(!Da(f, T("Apply", "Anwenden")), "Update wieder abgewählt"); f.updates = echt; f.updatesOffen = offen;

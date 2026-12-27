@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="marke/wut-schriftzug.svg" alt="WUT – Win Utility Tools" width="465">
+<img src="brand/wut-wordmark.svg" alt="WUT – Win Utility Tools" width="465">
 
 # WUT – Win Utility Tools
 
@@ -108,13 +108,13 @@ Icons installierter Programme liest das Programm vom PC. Die übrigen lädt es b
 
 ## Listen ergänzen
 
-Die Listen liegen als JSON unter `daten/`. Jeder Text steht zweimal da, erst Englisch, dann Deutsch.
+Die Listen liegen als JSON unter `data/`. Jeder Text steht zweimal da, erst Englisch, dann Deutsch.
 
-- **Programm** (`programme.json`): `["WinGet-Kennung", "Name", "Beschreibung englisch", "Beschreibung deutsch"]`. Dazu gehört ein Eintrag in `icons.json` mit der Website des Programms oder der Adresse eines Bildes.
-- **Programm direkt vom Hersteller** (`direkt.json`): Die Kennung `direkt:name` in `programme.json` verweist auf einen Eintrag mit Adresse, erlaubten Servern (`hosts`) und unterzeichnender Firma (`firma`). `version` und `sha256` gehören zusammen. Lass beide weg, wenn die Adresse immer die neueste Version liefert.
+- **Programm** (`programs.json`): `["WinGet-Kennung", "Name", "Beschreibung englisch", "Beschreibung deutsch"]`. Dazu gehört ein Eintrag in `icons.json` mit der Website des Programms oder der Adresse eines Bildes.
+- **Programm direkt vom Hersteller** (`direct.json`): Die Kennung `direkt:name` in `programs.json` verweist auf einen Eintrag mit Adresse, erlaubten Servern (`hosts`) und unterzeichnender Firma (`firma`). `version` und `sha256` gehören zusammen. Lass beide weg, wenn die Adresse immer die neueste Version liefert.
 - **Windows-App** (`windows-apps.json`): `["Paket", "Name englisch", "Name deutsch", "Beschreibung englisch", "Beschreibung deutsch"]`
-- **Tweak oder Werkzeug** (`tweaks.json`, `werkzeuge.json`): `"name": ["Englisch", "Deutsch"]`, ebenso `text` und `knopf`. Ein Registry-Eintrag hat die Form `Pfad|Name|neuer Wert|Windows-Standard|Typ`. Ein leerer Standard heißt, dass es den Wert normalerweise nicht gibt, Typ `s` steht für Text.
-- **Gruppe** (`gruppen.json`): der angezeigte Name jeder Gruppe. Der deutsche Name in den Listen ist nur der Schlüssel.
+- **Tweak oder Werkzeug** (`tweaks.json`, `tools.json`): `"name": ["Englisch", "Deutsch"]`, ebenso `text` und `knopf`. Ein Registry-Eintrag hat die Form `Pfad|Name|neuer Wert|Windows-Standard|Typ`. Ein leerer Standard heißt, dass es den Wert normalerweise nicht gibt, Typ `s` steht für Text.
+- **Gruppe** (`groups.json`): der angezeigte Name jeder Gruppe. Der deutsche Name in den Listen ist nur der Schlüssel.
 - **Befehle und Webadressen:** `«englisch|deutsch»` für die Teile, die sich unterscheiden.
 
 Die Reihenfolge ist egal, das Programm sortiert in der gewählten Sprache von A bis Z. Die Tests melden jeden Text, der in einer Sprache fehlt.
@@ -125,7 +125,7 @@ Windows 11 bringt alles mit, es muss nichts installiert werden:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File build.ps1 -Version 1.0.0
-powershell -ExecutionPolicy Bypass -File build.ps1 -Test; .\ausgabe\Tests.exe
+powershell -ExecutionPolicy Bypass -File build.ps1 -Test; .\output\Tests.exe
 ```
 
 Ein Tag wie `v1.0.0` baut Setup, portable Version und einzelne .exe auf GitHub und legt sie als Release ab.

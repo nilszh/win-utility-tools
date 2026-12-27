@@ -1,5 +1,5 @@
 // Macht aus einer Auswahl ein Installationspaket: eine einzelne .bat, die ohne WUT auf einem anderen PC läuft.
-// Dasselbe Skript kommt auch in die Windows-ISO. Der Ablauf steht in Paket.ps1, hier entstehen nur die Daten dafür.
+// Dasselbe Skript kommt auch in die Windows-ISO. Der Ablauf steht in Package.ps1, hier entstehen nur die Daten dafür.
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -16,7 +16,7 @@ namespace WinUtilityTools
 {
     public static class Paket
     {
-        internal const string Ordner = @"%ProgramFiles%\WUT Package", Datei = "WUT-Package.bat"; // stehen auch in Paket.ps1
+        internal const string Ordner = @"%ProgramFiles%\WUT Package", Datei = "WUT-Package.bat"; // stehen auch in Package.ps1
         // Nur Tests setzen hier etwas ein. Es steht im Skript hinter den Funktionen und kann sie ersetzen.
         internal static string Vorspann = "";
 
@@ -39,9 +39,9 @@ namespace WinUtilityTools
         // Nimmt nur Kennungen an und schlägt alles andere in den eingebauten Listen nach. Eine veränderte Auswahl kann deshalb nichts einschleusen.
         public static string Skript(IEnumerable<string> kennungen, Version version, bool iso)
         {
-            var programme = Json.Lade<Dictionary<string, string[][]>>("programme.json").Values.SelectMany(x => x).ToList(); var apps = Json.Lade<string[][]>("windows-apps.json");
+            var programme = Json.Lade<Dictionary<string, string[][]>>("programs.json").Values.SelectMany(x => x).ToList(); var apps = Json.Lade<string[][]>("windows-apps.json");
             var gruppen = Json.Lade<Dictionary<string, Tweak[]>>("tweaks.json"); var modi = gruppen["Windows Update"]; var tweaks = gruppen.Where(g => g.Key != "Windows Update").SelectMany(g => g.Value).ToList();
-            var reparatur = Json.Lade<Dictionary<string, Werkzeug[]>>("werkzeuge.json").Values.SelectMany(x => x).First(w => w.id == "winget").befehl;
+            var reparatur = Json.Lade<Dictionary<string, Werkzeug[]>>("tools.json").Values.SelectMany(x => x).First(w => w.id == "winget").befehl;
             var zeilen = new List<string>(); var inhalt = new List<string>();
             foreach (var k in kennungen)
             {
@@ -60,12 +60,12 @@ namespace WinUtilityTools
                 { "INHALT", string.Join("\n", zeilen.Select(z => "    " + z)) }, { "VORSPANN", Vorspann }
             };
             // In einem Durchgang ersetzt: Eingesetztes wird nicht noch einmal durchsucht.
-            var s = Regex.Replace(Sprache.Setze(Json.Ressource("Paket.ps1").TrimStart('\uFEFF')), "##([A-Z]+)##", m => werte[m.Groups[1].Value]);
+            var s = Regex.Replace(Sprache.Setze(Json.Ressource("Package.ps1").TrimStart('\uFEFF')), "##([A-Z]+)##", m => werte[m.Groups[1].Value]);
             return s.Replace("\r\n", "\n").Replace("\n", "\r\n");
         }
 
         // Derselbe Code, mit dem WUT ein Programm ohne Adminrechte startet. Die Kommentare gibt es nur auf Deutsch, deshalb bleiben sie weg.
-        static string Quelle { get { return Regex.Replace(Json.Ressource("OhneRechte.cs").TrimStart('\uFEFF').Replace("\r", ""), @"^[ \t]*//.*\n|[ \t]+//.*$", "", RegexOptions.Multiline).Trim(); } }
+        static string Quelle { get { return Regex.Replace(Json.Ressource("Unelevated.cs").TrimStart('\uFEFF').Replace("\r", ""), @"^[ \t]*//.*\n|[ \t]+//.*$", "", RegexOptions.Multiline).Trim(); } }
         static string Programm(string[] p) { return "@{ Art = 'Programm'; Name = " + Text(p[1]) + "; Suche = " + Text(Winget.Suche(p[0])) + "; Befehl = " + Text(Winget.Installation(p[0])) + " }"; }
         static string App(string[] a) { return "@{ Art = 'App'; Name = " + Text(Eintrag.AppName(a)) + "; Id = " + Text(a[0]) + "; Befehl = " + Text(WindowsApps.Skript(a[0]).Replace("\n", "; ")) + " }"; }
         // „vorher“ sind die anderen Modi von Windows Update. Ihre Werte kommen weg, wenn sie gesetzt sind.

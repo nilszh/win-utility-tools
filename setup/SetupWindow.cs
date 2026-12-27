@@ -35,7 +35,7 @@ namespace WinUtilityTools
         public SetupFenster(Angaben a)
         {
             angaben = a; Width = Math.Min(640, SystemParameters.WorkArea.Width); Height = Math.Min(520, SystemParameters.WorkArea.Height); ResizeMode = ResizeMode.CanMinimize; WindowStartupLocation = WindowStartupLocation.CenterScreen; UseLayoutRounding = true; TextOptions.SetTextFormattingMode(this, TextFormattingMode.Display);
-            Resources.MergedDictionaries.Add((ResourceDictionary)XamlReader.Parse(Json.Ressource("Stil.xaml"))); Faerbe();
+            Resources.MergedDictionaries.Add((ResourceDictionary)XamlReader.Parse(Json.Ressource("Style.xaml"))); Faerbe();
             Fenster.Farbe(this, BackgroundProperty, "Bg"); Fenster.Farbe(this, ForegroundProperty, "Text"); SetResourceReference(FontFamilyProperty, "Schrift"); SetResourceReference(FontSizeProperty, "Fs");
             ordner = a.Ordner ?? Einrichtung.Vorhanden ?? Einrichtung.Standard; desktop = Einrichtung.DesktopVorwahl;
 

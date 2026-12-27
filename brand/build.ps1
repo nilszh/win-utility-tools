@@ -1,4 +1,4 @@
-﻿# Zeichnet marke\wut.png und src\app.ico aus marke\wut.svg. Aufruf: powershell -ExecutionPolicy Bypass -File marke\bauen.ps1
+﻿# Zeichnet brand\wut.png und src\app.ico aus brand\wut.svg. Aufruf: powershell -ExecutionPolicy Bypass -File brand\build.ps1
 param([string]$Einzeln) # optionaler Ordner für die einzelnen Icon-Größen
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName PresentationCore, WindowsBase

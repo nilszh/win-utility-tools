@@ -10,7 +10,7 @@ namespace WinUtilityTools
     public static class Sprache
     {
         static readonly CultureInfo En = CultureInfo.GetCultureInfo("en-US"), De = CultureInfo.GetCultureInfo("de-DE");
-        static readonly Dictionary<string, string[]> Namen = Json.Lade<Dictionary<string, string[]>>("gruppen.json");
+        static readonly Dictionary<string, string[]> Namen = Json.Lade<Dictionary<string, string[]>>("groups.json");
         static volatile bool deutsch;
 
         // Gilt für das ganze Programm, egal in welcher Sprache Windows läuft.

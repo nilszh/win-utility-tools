@@ -75,9 +75,9 @@ namespace WinUtilityTools
         internal void OhneLadefehler() { ladefehler.Clear(); }
 
         // ---------- Daten ----------
-        Dictionary<string, string[][]> programme = Json.Lade<Dictionary<string, string[][]>>("programme.json");
+        Dictionary<string, string[][]> programme = Json.Lade<Dictionary<string, string[][]>>("programs.json");
         Dictionary<string, Tweak[]> tweaks = Json.Lade<Dictionary<string, Tweak[]>>("tweaks.json");
-        Dictionary<string, Werkzeug[]> werkzeuge = Json.Lade<Dictionary<string, Werkzeug[]>>("werkzeuge.json");
+        Dictionary<string, Werkzeug[]> werkzeuge = Json.Lade<Dictionary<string, Werkzeug[]>>("tools.json");
         string[][] apps = Json.Lade<string[][]>("windows-apps.json");
         // Sortiert nach den Namen in der gewählten Sprache, also nach jedem Wechsel neu.
         void Ordne()
@@ -85,7 +85,7 @@ namespace WinUtilityTools
             programme = AbisZ.Programme(programme); tweaks = AbisZ.Gruppen(tweaks, t => t.Name, "Windows Update"); werkzeuge = AbisZ.Gruppen(werkzeuge, w => w.Name);
             apps = apps.OrderBy(Eintrag.AppName, AbisZ.Regel).ToArray();
         }
-        readonly Dictionary<string, string[]> profile = Json.Lade<Dictionary<string, string[]>>("profile.json");
+        readonly Dictionary<string, string[]> profile = Json.Lade<Dictionary<string, string[]>>("profiles.json");
         readonly Dictionary<string, string> iconQuellen = Json.Lade<Dictionary<string, string>>("icons.json");
         readonly HashSet<string> zugeklappt = new HashSet<string>((Merker.Lies(Einstellungen, "Eingeklappt") ?? "").Split(new[] { '|' }, StringSplitOptions.RemoveEmptyEntries));
         readonly HashSet<string> offen = new HashSet<string>();

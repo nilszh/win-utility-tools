@@ -13,7 +13,7 @@ Statische Seite in einem nginx-Container ohne root. Sie veröffentlicht keine Po
 
 - Jede Änderung in beiden Sprachen machen. Kopf und Fuß stehen in jeder Datei.
 - Eine neue Seite braucht einen Eintrag in `nginx.conf`, sonst ergibt sie 404, dazu den Link zur anderen Sprache und die `hreflang`-Zeilen.
-- Bilder liegen unter `bilder/en` und `bilder/de` und bleiben eine Woche im Browser. Ein geändertes Bild deshalb unter neuem Namen ablegen.
+- Bilder liegen unter `images/en` und `images/de` und bleiben eine Woche im Browser. Ein geändertes Bild deshalb unter neuem Namen ablegen.
 
 ## Bei einem Release
 
@@ -21,7 +21,7 @@ Erst das Release auf GitHub veröffentlichen, dann die Webseite:
 
 1. **Neuerungen:** in `changelog.html` und `de/neuerungen.html` oben den Abschnitt der neuen Version anlegen. Beim Datum den Platzhalter samt `<mark>` ersetzen, z. B. `<time datetime="2026-12-31">31-12-2026</time>`.
 2. **Download-Knopf:** dieselbe Version in `index.html` und `de/index.html` bei `<span class="version">` eintragen.
-3. **Bauen:** wie unter „Aktualisieren“. Maßgeblich ist die oberste Version in `changelog.html`. Steht irgendwo eine andere, bricht das Bauen mit einem Hinweis ab und die alte Seite läuft weiter. Nur prüfen geht mit `sh pruefen.sh`.
+3. **Bauen:** wie unter „Aktualisieren“. Maßgeblich ist die oberste Version in `changelog.html`. Steht irgendwo eine andere, bricht das Bauen mit einem Hinweis ab und die alte Seite läuft weiter. Nur prüfen geht mit `sh check.sh`.
 
 Der Download-Link zeigt immer auf das neueste Release, auch wenn die Nummer am Knopf noch alt ist. Offene Platzhalter nennt die Prüfung nur als Hinweis (sichtbar mit `docker compose build --progress=plain`).
 
@@ -36,7 +36,7 @@ In `legal-notice.html`, `privacy.html`, `de/impressum.html` und `de/datenschutz.
 
    ```sh
    git clone https://github.com/nilszh/win-utility-tools.git
-   cd win-utility-tools/webseite
+   cd win-utility-tools/website
    docker compose up -d --build
    docker compose ps   # nach kurzer Zeit „healthy“
    ```
@@ -49,7 +49,7 @@ In `legal-notice.html`, `privacy.html`, `de/impressum.html` und `de/datenschutz.
 ## Aktualisieren
 
 ```sh
-cd win-utility-tools/webseite
+cd win-utility-tools/website
 git pull
 docker compose up -d --build
 ```
