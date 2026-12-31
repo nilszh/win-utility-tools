@@ -15,7 +15,9 @@ namespace WinUtilityTools
     public static class SelfUpdate
     {
         // The only place for our own GitHub project and the name of the .exe in the releases.
-        const string Id = @"github:nilszh/win-utility-tools#^WinUtilityTools\.exe$";
+        internal const string Id = @"github:nilszh/win-utility-tools#^WinUtilityTools\.exe$";
+        // The repository will get this name. GitHub then redirects the requests but names the new project in the download addresses.
+        internal const string NextProject = "nilszh/win-utility-tool";
         public static string Page { get { return "https://github.com/" + GitHub.Project(Id); } }
         // Older versions start the new one with this switch, so its name stays. The same goes for the endings ".neu" and ".alt".
         public const string Switches = "--nach-update";

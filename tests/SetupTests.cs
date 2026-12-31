@@ -198,10 +198,10 @@ namespace WinUtilityTools
         static string IconFolder() { return IconStore.Cache; }
 
         // ---------- Self-update of the three kinds ----------
-        static void SelfUpdateTest()
+        static void SelfUpdateTest(string project = "nilszh/win-utility-tools")
         {
             var o = NewFolder(); var api = GitHub.Redirect; var restart = SelfUpdate.Restart; var exe = Path.Combine(o, "WinUtilityTools.exe"); var fresh = Content("neue WUT", 4096);
-            Func<string, string, GitHub.Release> rel = (day, hash) => new GitHub.Release { tag_name = day, assets = new[] { "SHA256.txt", "WinUtilityTools-Portable.zip", "WinUtilityTools-Setup.exe", "WinUtilityTools.exe" }.Select(n => new GitHub.Asset { name = n, browser_download_url = "https://github.com/nilszh/win-utility-tools/releases/download/" + day + "/" + n, digest = "sha256:" + (n == "WinUtilityTools.exe" ? hash : new string('0', 64)) }).ToArray() };
+            Func<string, string, GitHub.Release> rel = (day, hash) => new GitHub.Release { tag_name = day, assets = new[] { "SHA256.txt", "WinUtilityTools-Portable.zip", "WinUtilityTools-Setup.exe", "WinUtilityTools.exe" }.Select(n => new GitHub.Asset { name = n, browser_download_url = "https://github.com/" + project + "/releases/download/" + day + "/" + n, digest = "sha256:" + (n == "WinUtilityTools.exe" ? hash : new string('0', 64)) }).ToArray() };
             try
             {
                 GitHub.Redirect = u => GitHub.Api + new Uri(u).AbsolutePath.TrimStart('/'); FakeWeb.Raw = p => p.EndsWith("/WinUtilityTools.exe") ? Binary(fresh) : null;
