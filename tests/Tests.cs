@@ -42,14 +42,14 @@ namespace WinUtilityTools
                 if (a.Length == 1 && a[0] == "leftovers") { Texts(); SourceCode(); foreach (var de in new[] { false, true }) { Localization.German = de; LeftoverSearch(); StartCheck(); StartupDelete(); StartupWarning(); Uninstall(); ReloadPage(); Gone(); } Console.WriteLine(good + " passed, " + error + " failed"); return error; }
                 if (a.Length == 1 && a[0] == "startup") { Texts(); SourceCode(); foreach (var de in new[] { false, true }) { Localization.German = de; StartCheck(); StartupDelete(); StartupWarning(); Gone(); } Console.WriteLine(good + " passed, " + error + " failed"); return error; }
                 if (a.Length == 1 && a[0] == "reload") { foreach (var de in new[] { false, true }) { Localization.German = de; ReloadPage(); Gone(); } Console.WriteLine(good + " passed, " + error + " failed"); return error; }
-                if (a.Length == 1 && a[0] == "update") { SourceCode(); foreach (var de in new[] { false, true }) { Localization.German = de; SmallThings(); Versions(); RepoRename(); Queries(); Gone(); SelfUpdateTest(); Gone(); SelfUpdateTest(SelfUpdate.NextProject); Gone(); } Console.WriteLine(good + " passed, " + error + " failed"); return error; }
+                if (a.Length == 1 && a[0] == "update") { SourceCode(); foreach (var de in new[] { false, true }) { Localization.German = de; SmallThings(); Versions(); RepoRename(); Queries(); Gone(); foreach (var name in RepoNames) { SelfUpdateTest(name); Gone(); } } Console.WriteLine(good + " passed, " + error + " failed"); return error; }
                 if (a.Length == 1 && a[0] == "package") { Texts(); SourceCode(); foreach (var de in new[] { false, true }) { Localization.German = de; Selections(); Gone(); Packages(); Gone(); } Console.WriteLine(good + " passed, " + error + " failed"); return error; }
                 if (a.Length == 1 && a[0] == "zip") { Texts(); SourceCode(); foreach (var de in new[] { false, true }) { Localization.German = de; ZipLaunch(); TempFolder(); TempFiles(); BackupFirst(); CheckMessage(); Gone(); } Console.WriteLine(good + " passed, " + error + " failed"); return error; }
                 if (a.Length == 1 && a[0] == "update-results") { Texts(); SourceCode(); foreach (var de in new[] { false, true }) { Localization.German = de; UpdateResults(); Gone(); } Console.WriteLine(good + " passed, " + error + " failed"); return error; }
                 if (a.Length == 1 && a[0] == "winget") { Texts(); SourceCode(); foreach (var de in new[] { false, true }) { Localization.German = de; InstallerLogs(); WingetRepairTest(); Gone(); Lists(); Explanations(); Gone(); DirectDownloads(); Gone(); } Console.WriteLine(good + " passed, " + error + " failed"); return error; }
                 LanguageChoice(); Texts(); SourceCode(); AccessibilityChecks(); OldStyle();
                 // Everything in both languages: the logic must not depend on it.
-                foreach (var de in new[] { false, true }) { Localization.German = de; Lists(); Undo(); Scripts(); SmallThings(); MigrationTest(); Sorting(); Uninstall(); ReloadPage(); InstallDate(); TempFiles(); ZipLaunch(); TempFolder(); BackupFirst(); CheckMessage(); Gone(); UpdateResults(); Gone(); InstallerLogs(); WingetRepairTest(); Gone(); ButtonTexts(); Updates(); Versions(); RepoRename(); Queries(); DirectDownloads(); Folder(); Isos(); Downloads(); Selections(); Packages(); StartCheck(); StartupDelete(); StartupWarning(); Gone(); LeftoverSearch(); Gone(); Setuptests(); Gone(); Portable(); Gone(); SelfUpdateTest(); Gone(); SelfUpdateTest(SelfUpdate.NextProject); Gone(); Explanations(); Gone(); }
+                foreach (var de in new[] { false, true }) { Localization.German = de; Lists(); Undo(); Scripts(); SmallThings(); MigrationTest(); Sorting(); Uninstall(); ReloadPage(); InstallDate(); TempFiles(); ZipLaunch(); TempFolder(); BackupFirst(); CheckMessage(); Gone(); UpdateResults(); Gone(); InstallerLogs(); WingetRepairTest(); Gone(); ButtonTexts(); Updates(); Versions(); RepoRename(); Queries(); DirectDownloads(); Folder(); Isos(); Downloads(); Selections(); Packages(); StartCheck(); StartupDelete(); StartupWarning(); Gone(); LeftoverSearch(); Gone(); Setuptests(); Gone(); Portable(); Gone(); foreach (var name in RepoNames) { SelfUpdateTest(name); Gone(); } Explanations(); Gone(); }
             }
             finally { Gone(); }
             Console.WriteLine(good + " passed, " + error + " failed");
@@ -601,22 +601,26 @@ namespace WinUtilityTools
         }
         static string ErrorText(Action a) { try { a(); return ""; } catch (UserError x) { return x.Message; } }
 
-        // The repository will be renamed. The API then redirects the old path and names the new project in the addresses.
-        static void RepoRename()
+        // All names of the repository, oldest first. Written out here so that a name missing in WUT is noticed.
+        static readonly string[] RepoNames = { "nilszh/win-utility-tools", "nilszh/win-utility-tool", "nilszh/WinUtilityTool" };
+
+        // After a rename the API redirects the old path and names the new project in the addresses.
+        static void RepoRename() { foreach (var after in RepoNames.Skip(1)) RepoRename(after); }
+        static void RepoRename(string after)
         {
-            const string before = "nilszh/win-utility-tools", after = "nilszh/win-utility-tool"; Action free = () => { RegistryAccess.DeleteValue(GitHub.CacheKey, "Limit"); RegistryAccess.DeleteValue(GitHub.CacheKey, before); FakeWeb.Asked.Clear(); };
+            const string before = "nilszh/win-utility-tools"; Action free = () => { RegistryAccess.DeleteValue(GitHub.CacheKey, "Limit"); RegistryAccess.DeleteValue(GitHub.CacheKey, before); FakeWeb.Asked.Clear(); };
             var refused = T("expected GitHub project", "erwarteten GitHub-Projekt");
             try
             {
                 Func<string, string> fetch = project => { free(); FakeWeb.Reply = p => FakeWeb.Json(200, Answer("v8.0.0", project)); return ErrorText(() => SelfUpdate.Fetch("v8.0.0")); };
-                foreach (var good in new[] { before, after }) { var m = fetch(good); Is(m == "", "own project accepted: " + good + " " + m); }
-                foreach (var bad in new[] { "fremd/x", "fremd/win-utility-tool", "fremd/win-utility-tools", "nilszh/win-utility-toolx", "nilszh/win-utility-toolsx", "nilszh/win-utility-tool-s", "nilszh/win-utility-too", "nilszh/win-utility", "nilszh/AirMirror", "nilszh", "x/nilszh/win-utility-tool" }) Is(fetch(bad).Contains(refused), "foreign project refused: " + bad);
+                foreach (var good in new[] { before, after, after.ToUpperInvariant(), after.ToLowerInvariant() }) { var m = fetch(good); Is(m == "", "own project accepted: " + good + " " + m); }
+                foreach (var bad in new[] { "fremd/x", "fremd/win-utility-tool", "fremd/win-utility-tools", "nilszh/win-utility-toolx", "nilszh/win-utility-toolsx", "nilszh/WinUtilityToolx", "nilszh/WinUtilityTools", "fremd/WinUtilityTool", "nilszh/WinUtility-Tool", "nilszh/WinUtilityToo", "x/nilszh/WinUtilityTool", "nilszh/win-utility-tool-s", "nilszh/win-utility-too", "nilszh/win-utility", "nilszh/AirMirror", "nilszh", "x/nilszh/win-utility-tool" }) Is(fetch(bad).Contains(refused), "foreign project refused: " + bad);
 
-                // The second name only counts for WUT itself, even next to a program of the same owner.
+                // The other names only count for WUT itself, even next to a program of the same owner.
                 Func<string, string, string> choose = (id, address) => ErrorText(() => GitHub.Choose(new GitHub.Release { assets = new[] { new GitHub.Asset { name = "WinUtilityTools.exe", browser_download_url = address, digest = "sha256:" + new string('a', 64) } } }, id));
-                foreach (var project in new[] { "A/B", "nilszh/AirMirror" }) foreach (var own in new[] { before, after }) Is(choose("github:" + project + @"#^WinUtilityTools\.exe$", "https://github.com/" + own + "/releases/download/v8.0.0/WinUtilityTools.exe").Contains(refused), project + " does not accept " + own);
+                foreach (var project in new[] { "A/B", "nilszh/AirMirror" }) foreach (var own in RepoNames) Is(choose("github:" + project + @"#^WinUtilityTools\.exe$", "https://github.com/" + own + "/releases/download/v8.0.0/WinUtilityTools.exe").Contains(refused), project + " does not accept " + own);
                 Func<string, string, string> older = (address, digest) => { var r = Rel("v0.9.0", digest: digest); r.assets[1].browser_download_url = address; return string.Join("|", SelfUpdate.Older(new[] { r }, new Version(1, 0, 0)).Select(x => x.tag_name)); };
-                const string file = "/releases/download/v0.9.0/WinUtilityTools.exe"; Is(older("https://github.com/" + after + file, null) == "v0.9.0", "older version under the new name offered");
+                const string file = "/releases/download/v0.9.0/WinUtilityTools.exe"; Is(older("https://github.com/" + after + file, null) == "v0.9.0", "older version offered: " + after);
                 Is(older("https://github.com/" + after + file, "") == "" && older("http://github.com/" + after + file, null) == "" && older("https://github.com.fremd.example/" + after + file, null) == "" && older("https://github.com/" + after, null) == "", "new name still needs checksum, https, GitHub and the slash");
 
                 // Every request through the redirect that GitHub sends after a rename.

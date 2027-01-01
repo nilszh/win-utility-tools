@@ -409,7 +409,7 @@ namespace WinUtilityTools
             var m = new Regex(Format.Match(id).Groups[2].Value, RegexOptions.IgnoreCase);
             var d = (r.assets ?? new Asset[0]).FirstOrDefault(x => m.IsMatch(x.name));
             if (d == null) throw new UserError("The latest version has no matching installer.", "Die neueste Version enthält keinen passenden Installer.");
-            if (!From(d, Project(id)) && !(id == SelfUpdate.Id && From(d, SelfUpdate.NextProject))) throw new UserError("The download is not in the expected GitHub project.", "Der Download liegt nicht im erwarteten GitHub-Projekt.");
+            if (!From(d, Project(id)) && !(id == SelfUpdate.Id && SelfUpdate.NextProjects.Any(p => From(d, p)))) throw new UserError("The download is not in the expected GitHub project.", "Der Download liegt nicht im erwarteten GitHub-Projekt.");
             if (d.digest == null || !Regex.IsMatch(d.digest, "^sha256:[0-9a-f]{64}$")) throw new UserError("GitHub gives no checksum for the installer.", "GitHub nennt keine Prüfsumme für den Installer.");
             return d;
         }
