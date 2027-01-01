@@ -16,7 +16,8 @@ using Microsoft.Win32;
 
 namespace WinUtilityTools
 {
-    public class AppUpdate { public string Id, Name, Old, New; }
+    // "Aside": WUT already tried exactly this offer, see TriedUpdates. null for a normal update.
+    public class AppUpdate { public string Id, Name, Old, New, Aside; }
 
     public static class Winget
     {
@@ -28,7 +29,7 @@ namespace WinUtilityTools
         static readonly Regex IdPattern = new Regex(@"^[A-Za-z0-9][A-Za-z0-9.+_-]*\z");
         public static bool Valid(string id) { return IdPattern.IsMatch(id); }
 
-        // Already up to date and already installed are not errors.
+        // Already up to date and already installed are not errors when installing. An update only worked with 0, see Update.
         internal static readonly int[] Done = { 0, unchecked((int)0x8A15002B), unchecked((int)0x8A150061) };
         internal const int RestartPending = unchecked((int)0x8A150109); // installed, a restart completes it
 
@@ -47,8 +48,22 @@ namespace WinUtilityTools
         static RunResult Invoke(string a, string source, Action<string> row, Action<System.Diagnostics.Process> started = null, Func<bool> halted = null)
         {
             if (!Present) throw new UserError("WinGet is missing. You can repair it under “Tools”.", "WinGet fehlt. Unter „Werkzeuge“ kannst du es reparieren.");
-            var r = Runner.Start(Exe, Arguments(a, source), row, halted, started);
+            var r = Launch(Arguments(a, source), row, halted, started);
             return WithoutAdminCodes.Contains(r.Code) ? WithoutAdmin(Arguments(a, source), r, row) : r;
+        }
+
+        // While WinGet itself is being updated, Windows cannot access winget.exe for a moment. Only this error is worth another try: nothing has run yet.
+        internal const int NoAccess = 1920; // ERROR_CANT_ACCESS_FILE
+        internal static Func<string, string, Action<string>, Func<bool>, Action<System.Diagnostics.Process>, RunResult> start = Runner.Start; internal static Action<int> pause = System.Threading.Thread.Sleep; // Tests put something else in here.
+        static RunResult Launch(string arguments, Action<string> row, Func<bool> halted = null, Action<System.Diagnostics.Process> started = null)
+        {
+            var waits = new[] { 1000, 2000, 4000, 8000 };
+            for (int i = 0; ; i++)
+            {
+                try { return start(Exe, arguments, row, halted, started); }
+                catch (System.ComponentModel.Win32Exception x) { if (x.NativeErrorCode != NoAccess || i == waits.Length) throw; Log.Write(x.Message); }
+                pause(waits[i]);
+            }
         }
 
         // WUT always runs with administrator rights, and WinGet does not give them up itself. So the same command exactly once more without them. That result then counts.
@@ -101,7 +116,7 @@ namespace WinUtilityTools
             RunResult wrong = null;
             foreach (var a in SourceRenewed)
             {
-                RunResult r; try { r = WithTimeout(300, h => Runner.Start(Exe, a, row, h)); } catch (System.ComponentModel.Win32Exception x) { throw WithCode(x); }
+                RunResult r; try { r = WithTimeout(300, h => Launch(a, row, h)); } catch (System.ComponentModel.Win32Exception x) { throw WithCode(x); }
                 Log.Write(r.Text); if (r.Code != 0 && wrong == null) wrong = r;
             }
             if (wrong != null) throw Error(wrong);
@@ -121,7 +136,7 @@ namespace WinUtilityTools
         }
 
         // On a fresh Windows, WinGet is often not ready yet in the first minutes. Then its package list is fetched again and it is asked three more times.
-        static void RenewSource() { Runner.Start(Exe, SourceRenewed[1], null); }
+        static void RenewSource() { Launch(SourceRenewed[1], null); }
         internal static RunResult Patient(Func<RunResult> calls, Func<RunResult, bool> good, Action renew, Action<int> pause)
         {
             for (int i = 0; ; i++)
@@ -190,7 +205,15 @@ namespace WinUtilityTools
                     if (present.Count == 1 && present[0].Id == u.Id) r = calls(Renew + choice + " --silent", source, z);
                 }
             }
+            if (r.Code == 0) return;
             if (!Done.Contains(r.Code)) throw Error(r);
+            Log.Write(r.Text); throw new NoUpdateException(new UserError("WinGet offers version " + u.New + ", but has no matching update for the installed program. Nothing was changed.", "WinGet bietet Version " + u.New + " an, hat aber kein passendes Update für das installierte Programm. Es wurde nichts geändert."));
+        }
+        // The version the program reports now if WinGet still offers the same update, otherwise null. Asks for the same table as the "Program updates" page.
+        internal static string StillOffered(AppUpdate u)
+        {
+            var l = ReadTable(Invoke("upgrade", "winget", null).Text).Where(x => x.Id.Equals(u.Id, StringComparison.OrdinalIgnoreCase) && x.New == u.New).ToList();
+            return l.Count == 1 ? l[0].Old : null; // Installed more than once: it is not clear which one is meant.
         }
 
         // The ARP identifier means exactly one uninstall key, and WinGet calls its command. The package identifier is no good for that:
@@ -224,6 +247,37 @@ namespace WinUtilityTools
             if (r.Code != 0) { var x = Error(r); throw r.Unelevated && r.Code == RemoveFailed ? new InvalidOperationException(x.Message + "\n" + hint, x) : x; }
             if (r.Unelevated) throw new UserError("The program is still there. " + hint + " Or a window is waiting for you, or the removal was canceled.", "Das Programm ist noch da. " + hint + " Oder ein Fenster wartet auf dich, oder das Entfernen wurde abgebrochen.");
             throw new UserError("The program is still there. A window may be waiting for you, or the removal was canceled.", "Das Programm ist noch da. Vielleicht wartet ein Fenster auf dich, oder das Entfernen wurde abgebrochen.");
+        }
+    }
+
+    // WinGet offers a version but then has no update for it. Trying again right away is pointless, so it does not stay queued.
+    public class NoUpdateException : InvalidOperationException { public NoUpdateException(UserError m) : base(null, m) { } public override string Message { get { return InnerException.Message; } } }
+
+    // Updates that WUT has tried and that are still offered. They are remembered per program for exactly this offered and this installed version.
+    public static class TriedUpdates
+    {
+        internal const string None = "none", Number = "version"; // no matching update, or it ran but the program reports a different version number
+        static string Place { get { return MainWindow.Settings + @"\Updates"; } }
+
+        // Every program without admin rights can change this place. So what is read is only compared and never shown or used in a command.
+        internal static string Read(AppUpdate u)
+        {
+            string s; try { s = ValueStore.Read(Place, u.Id); } catch (Exception x) { Log.Write("Updates: " + x.Message); return null; }
+            return new[] { None, Number }.FirstOrDefault(k => s == Value(k, u.New, u.Old));
+        }
+        static string Value(string kind, string offered, string installed) { return kind + "|" + offered + "|" + installed; }
+        static void Remember(AppUpdate u, string kind, string installed) { try { ValueStore.Write(Place, u.Id, Value(kind, u.New, installed)); } catch (Exception x) { Log.Write("Updates: " + x.Message); } }
+
+        // Updates and then checks the result. Returns the version the program reports if the same update is still offered, otherwise null.
+        internal static string Update(AppUpdate u, Action<string> row)
+        {
+            var github = GitHub.Is(u.Id);
+            try { if (github) GitHub.Install(u.Id, row); else Winget.Update(u, row); }
+            catch (NoUpdateException) { Remember(u, None, u.Old); throw; }
+            string now; try { now = github ? GitHubUpdates.StillOlder(u, InstalledApps.All()) : Winget.StillOffered(u); }
+            catch (Exception x) { Log.Write(u.Name + ": " + x); return null; } // The update itself worked.
+            if (now != null) Remember(u, Number, now);
+            return now;
         }
     }
 
@@ -546,11 +600,16 @@ namespace WinUtilityTools
             return m.Success ? m.Groups[1].Value.Split('.').Select(int.Parse).ToArray() : null;
         }
 
+        // The highest version of the entries that belong to the program, null if there is none.
+        static string Installed(IEnumerable<ArpEntry> all, string[] p) { return all.Where(e => Belongs(e, p) == true).Select(e => e.Version).Aggregate((string)null, (a, b) => a == null || Compare(b, a) > 0 ? b : a); }
+        // After an update: the installed version if it is still below the offered one, otherwise null.
+        internal static string StillOlder(AppUpdate u, IEnumerable<ArpEntry> all) { var now = Installed(all, new[] { u.Id, u.Name }); return Compare(now, u.New) < 0 ? now : null; }
+
         // Asks only for installed programs, all at the same time. What fails or takes too long ends up in "isOpen".
         public static List<AppUpdate> Search(IEnumerable<ArpEntry> all, IEnumerable<string[]> programs, Func<string, GitHub.Release> latest, int waiting, List<UnverifiedException> isOpen)
         {
             var present = all.ToList();
-            var l = programs.Where(p => GitHub.Is(p[0])).Select(p => new { P = p, Old = present.Where(e => Belongs(e, p) == true).Select(e => e.Version).Aggregate((string)null, (a, b) => a == null || Compare(b, a) > 0 ? b : a) })
+            var l = programs.Where(p => GitHub.Is(p[0])).Select(p => new { P = p, Old = Installed(present, p) })
                 .Where(x => x.Old != null).Select(x => new { x.P, Ask = System.Threading.Tasks.Task.Run(() => Check(x.P, x.Old, latest)) }).ToList();
             System.Threading.Tasks.Task.WaitAll(l.Select(x => (System.Threading.Tasks.Task)x.Ask).ToArray(), waiting);
             var good = new List<AppUpdate>();
@@ -592,7 +651,8 @@ namespace WinUtilityTools
             var present = InstalledApps.All(); var list = programs.ToList();
             var g = System.Threading.Tasks.Task.Run(() => Search(present, list, id => latestList ? GitHub.Latest(id, 8000) : GitHub.LatestOrRemembered(id, 8000), 12000, isOpen));
             var w = Clean(Winget.Updates(), present, list);
-            return w.Concat(g.Result).OrderBy(u => u.Name, LetterGroups.Rule).ToList();
+            var l = w.Concat(g.Result).OrderBy(u => u.Name, LetterGroups.Rule).ToList(); foreach (var u in l) u.Aside = TriedUpdates.Read(u);
+            return l;
         }
     }
 

@@ -36,6 +36,7 @@ namespace WinUtilityTools
         public bool Export; // belongs in an exported selection
         public Func<string> Page; // official website of the program, in case WUT cannot download it
         public Action<Action<string>> Action;
+        public Func<string> Note; // set by the action if it worked but something about the result has to be said
     }
 
     public partial class MainWindow : Window
@@ -546,6 +547,8 @@ namespace WinUtilityTools
         internal async Task Run(List<QueueItem> l, bool ask)
         {
             if (busy) return;
+            // WinGet itself comes last: for a moment after its update it cannot be started.
+            l = l.OrderBy(p => p.K.Equals("v:Microsoft.AppInstaller", StringComparison.OrdinalIgnoreCase)).ToList();
             var withPoint = false;
             if (ask) { var w = await Confirm(l); if (w < 0 || busy) return; withPoint = w == 1; }
             var deletes = l.Where(p => p.Deletes).Select(p => p.Start).ToList(); if (ask && deletes.Count > 0 && (!await ConfirmDelete(deletes) || busy)) return;
@@ -597,9 +600,9 @@ namespace WinUtilityTools
                     {
                         await Task.Run(() => { q.Action(row); if (q.HistoryKind != null) BackupStore.Note(q.Name(), q.HistoryKind(), q.HistoryKey); });
                         succeeded.Add(q); job.RemoveAll(x => x.K == q.K);
-                        Log.Write(Localization.T("Done: ", "Fertig: ") + q.Name() + ", " + q.Kind());
+                        Log.Write(Localization.T("Done: ", "Fertig: ") + q.Name() + ", " + q.Kind() + (q.Note == null ? "" : ". " + q.Note()));
                     }
-                    catch (Exception x) { Log.Write(Localization.T("Error: ", "Fehler: ") + q.Name() + ": " + x); if (x is OutdatedException) job.RemoveAll(y => y.K == q.K); error.Add(new KeyValuePair<QueueItem, string>(q, q.Name() + "\n" + x.Message)); }
+                    catch (Exception x) { Log.Write(Localization.T("Error: ", "Fehler: ") + q.Name() + ": " + x); if (x is OutdatedException || x is NoUpdateException) job.RemoveAll(y => y.K == q.K); error.Add(new KeyValuePair<QueueItem, string>(q, q.Name() + "\n" + x.Message)); }
                     waited(); done++; bar.Value = done;
                 }
             }
@@ -608,6 +611,7 @@ namespace WinUtilityTools
             var traces = succeeded.Where(p => p.Trace != null).Select(p => p.Trace).ToList(); var leftovers = ask && withLeftovers && traces.Count > 0 ? await FindLeftovers(traces) : new List<UIElement>(); if (leftoversGone) { leftoversGone = false; Reload(); }
             var e = new StackPanel();
             e.Children.Add(Text(l.Count == 1 && error.Count == 0 ? l[0].Name() + Localization.T(": done.", ": erledigt.") : Localization.T("Applied " + succeeded.Count + " of " + Number(l.Count) + ".", succeeded.Count + " von " + Number(l.Count) + " angewendet.")));
+            foreach (var p in succeeded.Where(p => p.Note != null)) e.Children.Add(Box(p.Name() + "\n" + p.Note()));
             foreach (var x in error) { e.Children.Add(Box(x.Value)); if (x.Key.Page != null) e.Children.Add(PageButton(x.Key)); }
             if (error.Any(x => job.Contains(x.Key))) e.Children.Add(Hint(Localization.T("What didn't work stays queued. See the log for more details.", "Was nicht geklappt hat, bleibt vorgemerkt. Mehr Details stehen im Protokoll.")));
             if (succeeded.Any(p => p.Restart == "pc")) e.Children.Add(Hint(Localization.T("Some changes only take effect after you restart your PC.", "Einiges gilt erst nach einem Neustart des PCs.")));

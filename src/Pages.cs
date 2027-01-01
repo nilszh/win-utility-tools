@@ -40,7 +40,7 @@ namespace WinUtilityTools
                     { "Übersicht", new PageInfo { Name = () => Localization.T("Overview", "Übersicht"), Icon = "M4 11 L12 4 20 11 V20 H4 Z" } },
                     { "Programme", new PageInfo { Name = () => Localization.T("Programs", "Programme"), Ident = "p:", Icon = "M4 4h6v6H4z M14 4h6v6h-6z M4 14h6v6H4z M17 14v6 M14 17h6" } },
                     { "Deinstallieren", new PageInfo { Name = () => Localization.T("Uninstall", "Deinstallieren"), Ident = "d:", Icon = "M4 4h6v6H4z M14 4h6v6h-6z M4 14h6v6H4z M14.5 14.5l5 5 M19.5 14.5l-5 5" } },
-                    { "Programm-Updates", new PageInfo { Name = () => Localization.T("Program updates", "Programm-Updates"), Ident = "v:", Icon = "M20 11 A8 8 0 1 0 18 17 M20 5v6h-6", Short = () => updates == null ? Localization.T("Checking …", "Wird gesucht …") : updates.Count == 0 ? Localization.T("Everything is up to date", "Alles aktuell") : Localization.Total(updates.Count, "update available", "updates available", "Update verfügbar", "Updates verfügbar") } },
+                    { "Programm-Updates", new PageInfo { Name = () => Localization.T("Program updates", "Programm-Updates"), Ident = "v:", Icon = "M20 11 A8 8 0 1 0 18 17 M20 5v6h-6", Short = () => updates == null ? Localization.T("Checking …", "Wird gesucht …") : OpenUpdates.Count == 0 ? (updates.Count == 0 ? Localization.T("Everything is up to date", "Alles aktuell") : Localization.T("No new updates", "Keine neuen Updates")) : Localization.Total(OpenUpdates.Count, "update available", "updates available", "Update verfügbar", "Updates verfügbar") } },
                     { "Windows-Apps", new PageInfo { Name = () => Localization.T("Windows apps", "Windows-Apps"), Ident = "a:", Icon = "M4 5h16v14H4z M4 9h16" } },
                     { "Autostart", new PageInfo { Name = () => Localization.T("Startup", "Autostart"), Ident = "s:", Icon = "M12 3v9 M6.5 7 A8 8 0 1 0 17.5 7", Short = () => { if (!startupReady) return Localization.T("Reading …", "Wird gelesen …"); var n = startup.Count(x => x.Broken); return Localization.Total(startup.Count(x => x.On && !x.Broken), "program starts with Windows", "programs start with Windows", "Programm startet mit", "Programme starten mit") + (n == 0 ? "" : Localization.T(", " + n + " broken", ", " + n + " defekt")); } } },
                     { "Tweaks", new PageInfo { Name = () => Localization.T("Tweaks", "Tweaks"), Ident = "t:", Icon = "M4 8h9 M17 8h3 M4 16h3 M11 16h9 M15 6v4 M9 14v4" } },
@@ -94,6 +94,7 @@ namespace WinUtilityTools
         internal List<InstalledApp> onThisPc;
         internal Dictionary<string, DateFormat> appData = new Dictionary<string, DateFormat>(); // per app package, see Removable
         internal bool newestFirst = ValueStore.Read(Settings, "Reihenfolge") == "neueste";
+        List<AppUpdate> OpenUpdates { get { return updates.Where(u => u.Aside == null).ToList(); } } // without those that WUT has already tried
         internal List<AppUpdate> updates; internal List<UnverifiedException> updatesPending = new List<UnverifiedException>();
         internal List<StartupEntry> startup = new List<StartupEntry>(); internal bool startupReady;
         internal Func<List<StartupEntry>> fetchStartup = () => Startup.Read(); // Tests put in sample places.
@@ -283,7 +284,8 @@ namespace WinUtilityTools
                 What = () => Localization.T("The deleted entry comes back exactly as it was, turned on or off as before.", "Der gelöschte Eintrag kommt genau so zurück, wie er war, ein- oder ausgeschaltet wie vorher."), Details = () => (s.Pfad == null ? "" : s.Pfad + "\n") + StartCommand(s.Befehl), Action = z => Startup.Fetch(id) };
         }
         static string StartCommand(string s) { return string.IsNullOrWhiteSpace(s) ? Localization.T("(empty)", "(leer)") : s; }
-        internal static QueueItem ItemUpdate(AppUpdate u) { return new QueueItem { K = "v:" + u.Id, Name = () => u.Name, Kind = () => Localization.T("Update from " + u.Old + " to " + u.New, "Von " + u.Old + " auf " + u.New + " aktualisieren"), HistoryKind = () => Localization.T("Updated from " + u.Old + " to " + u.New, "Aktualisiert von " + u.Old + " auf " + u.New), Action = z => { if (GitHub.Is(u.Id)) GitHub.Install(u.Id, z); else Winget.Update(u, z); },
+        internal static QueueItem ItemUpdate(AppUpdate u) { QueueItem q = null; string now = null; return q = new QueueItem { K = "v:" + u.Id, Name = () => u.Name, Kind = () => Localization.T("Update from " + u.Old + " to " + u.New, "Von " + u.Old + " auf " + u.New + " aktualisieren"), HistoryKind = () => now == null ? Localization.T("Updated from " + u.Old + " to " + u.New, "Aktualisiert von " + u.Old + " auf " + u.New) : Localization.T("Update to " + u.New + " ran, program reports version " + now, "Update auf " + u.New + " ausgeführt, Programm meldet Version " + now),
+            Action = z => { now = TriedUpdates.Update(u, z); q.Note = now == null ? (Func<string>)null : () => Localization.T("The update ran without an error, but the program reports version " + now + " instead of " + u.New + ". That's why it is still offered. You can find it at the end of the “Program updates” page.", "Das Update lief ohne Fehler durch, aber das Programm meldet Version " + now + " statt " + u.New + ". Deshalb wird es weiter angeboten. Du findest es am Ende der Seite „Programm-Updates“."); },
             What = () => Localization.T("Version " + u.Old + " is replaced with " + u.New + ". ", "Version " + u.Old + " wird durch " + u.New + " ersetzt. ") + Origin(u.Id), Details = () => Identifier(u.Id) }; }
         internal static QueueItem ItemJunk(Junk m) { return new QueueItem { K = "c:" + m.Id, Name = m.Name, Kind = () => Localization.T("Delete, ", "Löschen, ") + Size(m.Size), HistoryKind = () => Localization.T("Deleted, about ", "Gelöscht, etwa ") + Size(m.Size), Risk = m.Risk, Action = z => m.Delete(),
             What = () => m.Text() + ". " + Localization.T("This frees about " + Size(m.Size) + ". Deleted files can't be brought back.", "Das gibt etwa " + Size(m.Size) + " frei. Gelöschte Dateien lassen sich nicht zurückholen."), Details = m.Location }; }
@@ -774,15 +776,26 @@ namespace WinUtilityTools
             if (!Status(content, "Programm-Updates", updates != null, Localization.T("Checking for updates …", "Es wird nach Updates gesucht …"))) return;
             foreach (var g in updatesPending.GroupBy(x => x.Reason.Message)) content.Children.Add(Box(Localization.T("Not checked on GitHub: ", "Auf GitHub nicht geprüft: ") + string.Join(", ", g.Select(x => x.Name)) + ".\n" + g.Key));
             var fresh = ReloadButton(Localization.T("Check again", "Neu suchen"), () => LoadAll(true));
-            if (updates.Count == 0) { fresh.Margin = new Thickness(0, 0, 0, 12); fresh.HorizontalAlignment = HorizontalAlignment.Left; content.Children.Add(fresh); content.Children.Add(EmptyNote(updatesPending.Count > 0 ? Localization.T("All other programs are up to date.", "Sonst sind alle Programme auf dem neuesten Stand.") : Localization.T("All programs are up to date.", "Alle Programme sind auf dem neuesten Stand."))); return; }
-            var k = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 12) };
-            var all = Button(Localization.T("Select all", "Alle auswählen"), () => { foreach (var u in updates) Remember(ItemUpdate(u)); Draw(); }, "Primary"); all.Margin = new Thickness(0); k.Children.Add(all);
-            k.Children.Add(fresh); content.Children.Add(k);
-            var list = List(content);
-            foreach (var u in updates)
+            var open = OpenUpdates; var aside = updates.Except(open).ToList();
+            if (open.Count == 0) { fresh.Margin = new Thickness(0, 0, 0, 12); fresh.HorizontalAlignment = HorizontalAlignment.Left; content.Children.Add(fresh); content.Children.Add(EmptyNote(updatesPending.Count > 0 || aside.Count > 0 ? Localization.T("All other programs are up to date.", "Sonst sind alle Programme auf dem neuesten Stand.") : Localization.T("All programs are up to date.", "Alle Programme sind auf dem neuesten Stand."))); }
+            else
+            {
+                var k = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 12) };
+                var all = Button(Localization.T("Select all", "Alle auswählen"), () => { foreach (var u in open) Remember(ItemUpdate(u)); Draw(); }, "Primary"); all.Margin = new Thickness(0); k.Children.Add(all);
+                k.Children.Add(fresh); content.Children.Add(k); AddUpdates(List(content), open);
+            }
+            if (aside.Count == 0) return;
+            var s = Section(content, Localization.T("Already tried", "Schon versucht"));
+            var h = Text(Localization.T("WUT has already tried these updates, but they are still offered. Once there is a newer version, the program is back in the normal list. To try one again, check it.", "Diese Updates hat WUT schon versucht, sie werden aber weiter angeboten. Sobald es eine neuere Version gibt, steht das Programm wieder in der normalen Liste. Hake eins an, um es noch einmal zu versuchen."), "Muted", false, "FsSmall"); h.Margin = new Thickness(6, 0, 6, 9); s.Children.Add(h);
+            AddUpdates(s, aside);
+        }
+        void AddUpdates(StackPanel list, List<AppUpdate> l)
+        {
+            foreach (var u in l)
             {
                 var x = u; var v = Text(x.Old + " → " + x.New, "Accent"); v.Margin = new Thickness(12, 0, 0, 0);
-                list.Children.Add(CheckBox("v:" + x.Id, x.Name, Row(IconOf("p:" + x.Id, x.Name), x.Name, null, 0, v), () => ItemUpdate(x)));
+                var reason = x.Aside == null ? null : x.Aside == TriedUpdates.None ? Localization.T("WinGet offers this version but has no matching update. Nothing was changed.", "WinGet bietet diese Version an, hat aber kein passendes Update. Es wurde nichts geändert.") : Localization.T("The update ran, but the program reports a different version number.", "Das Update lief durch, aber das Programm meldet eine andere Versionsnummer.");
+                list.Children.Add(CheckBox("v:" + x.Id, x.Name + (reason == null ? "" : ", " + reason), Row(IconOf("p:" + x.Id, x.Name), x.Name, reason, 0, v), () => ItemUpdate(x)));
             }
         }
 
