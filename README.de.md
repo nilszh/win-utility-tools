@@ -6,14 +6,14 @@
 
 [English](README.md) | **Deutsch**
 
-[![CI](https://github.com/nilszh/win-utility-tools/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/nilszh/win-utility-tools/actions/workflows/build.yml)
-[![Release](https://img.shields.io/github/v/release/nilszh/win-utility-tools?label=release&color=0d9488)](https://github.com/nilszh/win-utility-tools/releases/latest)
-[![Downloads](https://img.shields.io/github/downloads/nilszh/win-utility-tools/total?label=downloads&color=8b5cf6)](https://github.com/nilszh/win-utility-tools/releases)
+[![CI](https://github.com/nilszh/WinUtilityTool/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/nilszh/WinUtilityTool/actions/workflows/build.yml)
+[![Release](https://img.shields.io/github/v/release/nilszh/WinUtilityTool?label=release&color=0d9488)](https://github.com/nilszh/WinUtilityTool/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/nilszh/WinUtilityTool/total?label=downloads&color=8b5cf6)](https://github.com/nilszh/WinUtilityTool/releases)
 [![Lizenz: alle Rechte vorbehalten](https://img.shields.io/badge/license-all%20rights%20reserved-64748b)](LICENSE)
 [![Windows 11](https://img.shields.io/badge/Windows-11-0078d4)](#starten)
 [![C#](https://img.shields.io/badge/C%23-.NET%20Framework%204.8-512bd4)](src)
 
-[**Download**](https://github.com/nilszh/win-utility-tools/releases/latest) · [**Webseite**](https://wut.nilszh.de/de) · [Neuerungen](https://wut.nilszh.de/de/neuerungen) · [Programm oder Funktion vorschlagen](https://github.com/nilszh/win-utility-tools/issues/new/choose) · [Ko-fi](https://ko-fi.com/nilszh)
+[**Download**](https://github.com/nilszh/WinUtilityTool/releases/latest) · [**Webseite**](https://wut.nilszh.de/de) · [Neuerungen](https://wut.nilszh.de/de/neuerungen) · [Programm oder Funktion vorschlagen](https://github.com/nilszh/WinUtilityTool/issues/new/choose) · [Ko-fi](https://ko-fi.com/nilszh)
 
 Programme installieren, Windows anpassen, aufräumen und Treiber finden. Alles in einem Fenster, auf Englisch oder Deutsch, für Windows 11.
 
@@ -21,7 +21,7 @@ Programme installieren, Windows anpassen, aufräumen und Treiber finden. Alles i
 
 ## Starten
 
-Lade das Setup unter [Releases](https://github.com/nilszh/win-utility-tools/releases/latest) herunter:
+Lade das Setup unter [Releases](https://github.com/nilszh/WinUtilityTool/releases/latest) herunter:
 
 - **`WinUtilityTools-Setup.exe`** installiert WUT für alle an diesem PC, mit Eintrag im Startmenü und unter „Installierte Apps“.
 - `WinUtilityTools-Portable.zip` ist für den USB-Stick. Entpacke sie erst ganz und starte die .exe dann aus dem neuen Ordner, nicht aus der ZIP heraus. Alle Daten bleiben im Ordner `WUT-Data` daneben. Einstellungen gelten an jedem PC, Verlauf und Sicherungen sind je PC getrennt.
@@ -30,7 +30,7 @@ Lade das Setup unter [Releases](https://github.com/nilszh/win-utility-tools/rele
 Oder in PowerShell. Der Befehl lädt die einzelne Datei, vergleicht die Prüfsumme und startet sie:
 
 ```powershell
-irm https://raw.githubusercontent.com/nilszh/win-utility-tools/main/start.ps1 | iex
+irm https://raw.githubusercontent.com/nilszh/WinUtilityTool/main/start.ps1 | iex
 ```
 
 Das Programm braucht Administratorrechte. Die Dateien sind nicht signiert, deshalb kann Windows SmartScreen beim ersten Start warnen. Die SHA256-Prüfsummen stehen bei jedem Release.
@@ -84,7 +84,7 @@ Lass WUT Windows 11 herunterladen oder wähle eine Original-ISO, die du schon ha
 
 ## Umstieg von „Windows Utility Tools“
 
-So hieß WUT bis Version 0.3.1. Diese Versionen finden 0.4.0 und neuer nicht selbst, lade die neueste Version einmal von Hand. Einstellungen, gesicherte Werte und Verlauf übernimmt WUT beim ersten Start, die alten bleiben liegen. Versionen vor 0.4.0 gibt es nur noch von Hand über [Releases](https://github.com/nilszh/win-utility-tools/releases).
+So hieß WUT bis Version 0.3.1. Diese Versionen finden 0.4.0 und neuer nicht selbst, lade die neueste Version einmal von Hand. Einstellungen, gesicherte Werte und Verlauf übernimmt WUT beim ersten Start, die alten bleiben liegen. Versionen vor 0.4.0 gibt es nur noch von Hand über [Releases](https://github.com/nilszh/WinUtilityTool/releases).
 
 ## Programme direkt vom Hersteller
 

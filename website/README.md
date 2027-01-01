@@ -35,8 +35,8 @@ In `legal-notice.html`, `privacy.html`, `de/impressum.html` and `de/datenschutz.
 2. **Start the stack:** The network `nginx-proxy-manager` must already exist.
 
    ```sh
-   git clone https://github.com/nilszh/win-utility-tools.git
-   cd win-utility-tools/website
+   git clone https://github.com/nilszh/WinUtilityTool.git
+   cd WinUtilityTool/website
    docker compose up -d --build
    docker compose ps   # after a short time "healthy"
    ```
@@ -49,7 +49,7 @@ In `legal-notice.html`, `privacy.html`, `de/impressum.html` and `de/datenschutz.
 ## Updating
 
 ```sh
-cd win-utility-tools/website
+cd WinUtilityTool/website
 git pull
 docker compose up -d --build
 ```

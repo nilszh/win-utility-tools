@@ -4,7 +4,7 @@
     $ProgressPreference = 'SilentlyContinue'
     [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
     try {
-        $release = Invoke-RestMethod 'https://api.github.com/repos/nilszh/win-utility-tools/releases/latest' -Headers @{ 'User-Agent' = 'WinUtilityTools' }
+        $release = Invoke-RestMethod 'https://api.github.com/repos/nilszh/WinUtilityTool/releases/latest' -Headers @{ 'User-Agent' = 'WinUtilityTools' }
         $asset = $release.assets | Where-Object name -eq 'WinUtilityTools.exe' | Select-Object -First 1
         if (-not $asset) { throw 'The latest version contains no .exe.' }
         if ($asset.digest -notmatch '^sha256:([0-9a-f]{64})$') { throw 'GitHub provides no checksum.' }

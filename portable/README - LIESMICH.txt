@@ -28,4 +28,4 @@ DEUTSCH
 - Bewahre den Ordner dort auf, wo nur du Dateien ändern kannst, denn WUT läuft mit Adminrechten.
 - WUT ist nicht signiert, deshalb kann Windows SmartScreen beim ersten Start warnen.
 
-https://github.com/nilszh/win-utility-tools
+https://github.com/nilszh/WinUtilityTool
